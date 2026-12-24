@@ -1,0 +1,11 @@
+Functions in the redstone API, also available as "rs":
+redstone.getSides()
+redstone.getInput( side )
+redstone.setOutput( side, boolean )
+redstone.getOutput( side )
+redstone.getAnalogInput( side )
+redstone.setAnalogOutput( side, number )
+redstone.getAnalogOutput( side )
+
+Sides are strings: "top", "bottom", "left", "right", "front" and "back". Left and right are as you see them when looking at the screen.
+Outputs stay on when a program ends, and turn off with the computer.

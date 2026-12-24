@@ -1,0 +1,7 @@
+lua is an interactive prompt for the Lua programming language. Type any Lua code and press enter to run it. Expressions print their value.
+
+ex:
+"lua" starts the prompt.
+lua> print("Hello")
+lua> 1 + 2
+lua> exit()

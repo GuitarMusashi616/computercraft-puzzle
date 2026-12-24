@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>ComputerCraft Puzzle</title>
+<meta name="description" content="A voxel puzzle game where you open doors by programming a ComputerCraft computer in Lua.">
+<link rel="icon" href="assets/icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" tabindex="-1" aria-label="A small house on a floating island. Drag to look around it."></canvas>
+
+<header>
+  <h1 id="title"></h1>
+  <p id="goal"></p>
+</header>
+<nav>
+  <button id="hint" data-text="Hint"></button>
+  <button id="reset" data-text="Reset"></button>
+  <button id="sound"></button>
+</nav>
+<section id="hints" hidden aria-live="polite">
+  <ol id="hint-list"></ol>
+  <button id="more" data-text="Another hint"></button>
+</section>
+<p id="controls" data-text data-colour="#e0e0e0"></p>
+
+<div id="computer" hidden role="dialog" aria-label="Computer">
+  <div class="terminal">
+    <canvas role="img"></canvas>
+    <textarea aria-label="Computer keyboard" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+    <button data-act="power"></button>
+    <button data-act="terminate" title="Stop the running program (hold Ctrl+T)" aria-label="Stop the running program"></button>
+  </div>
+  <div class="keys">
+    <button data-key="341" data-text="Ctrl"></button>
+    <button data-key="258" data-text="Tab"></button>
+    <button data-key="263" data-text="←" aria-label="Left"></button>
+    <button data-key="265" data-text="↑" aria-label="Up"></button>
+    <button data-key="264" data-text="↓" aria-label="Down"></button>
+    <button data-key="262" data-text="→" aria-label="Right"></button>
+    <button id="stop" data-text="Stop" title="Stop the running program"></button>
+    <button id="close-computer"></button>
+  </div>
+</div>
+
+<p id="message" role="status"></p>
+
+<div id="victory" hidden role="dialog" aria-labelledby="victory-title">
+  <div id="prize"></div>
+  <h2 id="victory-title" data-text="Level complete!" data-colour="#55ffff"></h2>
+  <p data-text="You found the diamonds."></p>
+  <div class="buttons">
+    <button id="next"></button>
+    <button id="replay" data-text="Play again"></button>
+    <button id="stay" data-text="Look around"></button>
+  </div>
+</div>
+
+<p id="error" hidden>This game needs WebGL, which your browser has turned off or doesn't support.</p>
+<noscript><p id="error">This game needs JavaScript.</p></noscript>
+<script defer src="game.js"></script>
+</body>
+</html>

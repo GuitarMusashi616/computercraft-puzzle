@@ -1,0 +1,73 @@
+// The page's side of a computer: starts and stops the worker, saves files, and tracks what the screen shows.
+import workerSource from "virtual:worker";
+
+let workerUrl;
+const STUCK_AFTER = 10; // seconds
+
+export class ComputerClient {
+  /** @param {{storageKey: string, advanced?: boolean, onRedstone: Function, onState: Function}} o */
+  constructor(o) {
+    this.o = o;
+    this.on = false;
+    this.screen = null;
+    this.worldStart = Date.now();
+    this.saved = { files: {}, label: undefined };
+    try { Object.assign(this.saved, JSON.parse(localStorage.getItem(o.storageKey) ?? "{}")); } catch { /* No storage, or it is corrupt: start afresh. */ }
+  }
+
+  save() {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => this.saveNow(), 100);
+  }
+  saveNow() {
+    clearTimeout(this.saveTimer);
+    try { localStorage.setItem(this.o.storageKey, JSON.stringify(this.saved)); } catch { /* Storage is full or blocked. Files last until the page closes. */ }
+  }
+
+  turnOn() {
+    if (this.on) return;
+    this.on = true;
+    workerUrl ??= URL.createObjectURL(new Blob([workerSource], { type: "text/javascript" }));
+    const worker = this.worker = new Worker(workerUrl);
+    worker.onmessage = e => { if (worker === this.worker) this.receive(e.data); };
+    worker.onerror = e => { console.error("Computer crashed:", e.message); if (worker === this.worker) this.turnOff(); };
+    worker.postMessage({ type: "boot", options: { files: this.saved.files, label: this.saved.label, advanced: this.o.advanced, worldStart: this.worldStart } });
+
+    // Programs are stopped after 7 seconds of not yielding. If even that fails, pull the plug.
+    let missed = 0;
+    this.pong = () => { missed = 0; };
+    this.watchdog = setInterval(() => {
+      if (++missed > STUCK_AFTER) this.turnOff(); else worker.postMessage({ type: "ping" });
+    }, 1000);
+    this.o.onState();
+  }
+
+  turnOff() {
+    if (!this.on) return;
+    this.on = false;
+    clearInterval(this.watchdog);
+    this.worker.terminate();
+    this.worker = null;
+    this.screen = null;
+    this.o.onRedstone({});
+    this.o.onState();
+  }
+
+  reboot() { this.turnOff(); this.turnOn(); }
+
+  queueEvent(...event) { this.worker?.postMessage({ type: "event", event }); }
+
+  receive({ type, value }) {
+    switch (type) {
+      case "screen": this.screen = value; this.o.onState(); break;
+      case "redstone": this.o.onRedstone(value); break;
+      case "label": this.saved.label = value; this.save(); break;
+      case "file":
+        if (value.data === undefined) delete this.saved.files[value.path]; else this.saved.files[value.path] = value.data;
+        this.save();
+        break;
+      case "stop": this.turnOff(); if (value === "reboot") this.turnOn(); break;
+      case "pong": this.pong(); break;
+    }
+  }
+}

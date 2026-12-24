@@ -1,0 +1,17 @@
+{
+  "name": "computercraft-puzzle",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "dev": "node tools/build.mjs --serve",
+    "test": "node tools/build.mjs && node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "fengari": "^0.1.5",
+    "playwright": "^1.66.1",
+    "three": "^0.180.0"
+  }
+}

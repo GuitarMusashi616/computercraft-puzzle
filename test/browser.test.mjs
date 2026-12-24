@@ -1,0 +1,233 @@
+// Plays the level in a real browser, from file://, with real mouse and keyboard input.
+// Set CHROME to use a particular browser binary.
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+const page_url = new URL("../index.html", import.meta.url).href;
+const shots = process.env.SHOTS;
+let browser;
+before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROME, args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] }); });
+after(() => browser?.close());
+
+async function open(options = {}, query = "") {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...options });
+  const p = await context.newPage();
+  p.errors = [];
+  p.on("pageerror", e => p.errors.push(e.message));
+  p.on("console", m => { if (m.type() === "error") p.errors.push(m.text()); });
+  await p.goto(page_url + query);
+  await p.waitForFunction(() => window.game?.world);
+  await p.waitForTimeout(300);
+  p.snap = async name => { if (shots) await p.screenshot({ path: `${shots}/${name}.png` }); };
+  /** Find somewhere on screen where a click would really hit this kind of block, as a player would. */
+  p.spot = type => p.evaluate(type => {
+    const hits = [];
+    for (let y = 5; y < innerHeight; y += 5) for (let x = 5; x < innerWidth; x += 5)
+      if (document.elementFromPoint(x, y)?.id === "view" && game.scene.pick(x, y)?.type === type) hits.push([x, y]);
+    return hits[hits.length >> 1] ?? null;
+  }, type);
+  p.clickBlock = async type => { const s = await p.spot(type); assert.ok(s, `${type} is visible`); await p.mouse.click(...s); await p.waitForTimeout(150); };
+  p.text = () => p.evaluate(() => (game.computers[0]?.screen?.lines ?? []).map(l => l.t.trimEnd()).join("\n").trimEnd());
+  p.waitText = async re => { try { await p.waitForFunction(([s, f]) => new RegExp(s, f).test((game.computers[0]?.screen?.lines ?? []).map(l => l.t.trimEnd()).join("\n")), [re.source, re.flags], { timeout: 8000 }); } catch { assert.fail(`Waited for ${re}, but saw:\n${await p.text()}`); } };
+  p.enter = async s => { await p.keyboard.type(s); await p.keyboard.press("Enter"); };
+  p.doorOpen = () => p.evaluate(() => game.world.find("iron_door").every(d => d.open));
+  return p;
+}
+async function drag(p, dx, dy, button = "right") {
+  await p.mouse.move(300, 650); await p.mouse.down({ button }); await p.mouse.move(300 + dx, 650 + dy, { steps: 8 }); await p.mouse.up({ button }); await p.waitForTimeout(900);
+}
+
+test("solve the level at the lua prompt", async () => {
+  const p = await open();
+  await p.snap("1-start");
+  assert.equal(await p.spot("chest"), null);
+  await p.clickBlock("iron_door");
+  assert.match(await p.textContent("#message"), /redstone/);
+  assert.equal(await p.doorOpen(), false);
+
+  await p.clickBlock("computer");
+  await p.waitText(/CraftOS 1\.9\n[^]*\n> *$/m);
+  await p.enter("lua");
+  await p.waitText(/lua> *$/m);
+  await p.enter('RS.setOutput("left", true)');
+  await p.waitText(/Did you mean: rs\?/);
+  await p.snap("2-mistake");
+  assert.equal(await p.doorOpen(), false);
+  await p.enter('rs.setOutput("left", true)');
+  await p.waitForFunction(() => game.world.find("iron_door").every(d => d.open));
+  await p.keyboard.press("Escape");
+  await p.waitForTimeout(300);
+  await p.snap("3-open");
+
+  await drag(p, 53, -30); // Look straight in through the doorway.
+  await p.clickBlock("chest");
+  await p.waitForTimeout(1100);
+  await p.snap("4-chest");
+  await p.waitForSelector("#victory:not([hidden])");
+  await p.waitForTimeout(200);
+  await p.snap("5-victory");
+  await p.click("#replay");
+  assert.equal(await p.doorOpen(), false);
+  assert.equal(await p.spot("chest"), null);
+  assert.deepEqual(p.errors, []);
+});
+
+test("solve the level with a saved program, which survives a reload", async () => {
+  const p = await open();
+  await p.clickBlock("computer");
+  await p.waitText(/> *$/m);
+  await p.enter("edit door");
+  await p.waitText(/Press Ctrl to access menu/);
+  await p.keyboard.type("-- Open the door for a while\nlocal side = \"left\"\nredstone.setOutput(side, true)\nsleep(1)\nredstone.setOutput(side, false)");
+  await p.waitForTimeout(200);
+  await p.snap("6-edit");
+  await p.keyboard.press("Control");
+  await p.waitText(/\[Save\] Exit/);
+  await p.keyboard.press("Enter");
+  await p.waitText(/Saved to door\.lua/);
+  await p.keyboard.press("Control"); await p.keyboard.press("ArrowRight"); await p.keyboard.press("Enter");
+  await p.waitText(/^> *$/m);
+  await p.enter("door");
+  await p.waitForFunction(() => game.world.find("iron_door").every(d => d.open));
+  await p.waitForFunction(() => game.world.find("iron_door").every(d => !d.open));
+  await p.waitForTimeout(200);
+  await p.reload();
+  await p.waitForFunction(() => window.game?.world);
+  await p.waitForTimeout(300);
+  await p.clickBlock("computer");
+  await p.waitText(/> *$/m);
+  await p.enter("ls");
+  await p.waitText(/door\.lua/);
+  assert.deepEqual(p.errors, []);
+});
+
+test("an endless loop never freezes the page, and the buttons work", async () => {
+  const p = await open();
+  await p.clickBlock("computer");
+  await p.waitText(/> *$/m);
+  await p.enter("lua");
+  await p.enter('rs.setOutput("left", true)');
+  await p.waitForFunction(() => game.world.find("iron_door").every(d => d.open));
+  await p.enter("while true do end");
+  const t = Date.now();
+  await p.evaluate(() => new Promise(requestAnimationFrame));
+  assert.ok(Date.now() - t < 1000);
+  await p.click("[data-act=power]");
+  assert.equal(await p.doorOpen(), false, "turning the computer off drops the signal");
+  await p.click("[data-act=power]");
+  await p.waitText(/CraftOS/);
+  await p.enter("lua"); await p.enter("sleep(100)");
+  await p.waitForTimeout(200);
+  await p.click("[data-act=terminate]");
+  await p.waitText(/Terminated/);
+  await p.keyboard.down("Control"); await p.keyboard.down("r"); await p.waitForTimeout(700); await p.keyboard.up("r"); await p.keyboard.up("Control");
+  await p.waitText(/^CraftOS 1\.9\n[^]*> *$/m);
+  assert.doesNotMatch(await p.text(), /Terminated/);
+  assert.deepEqual(p.errors, []);
+});
+
+test("dragging orbits without clicking, all the way round and from above", async () => {
+  const p = await open();
+  const camera = () => p.evaluate(() => game.scene.camera.position.toArray());
+  const start = await camera();
+  await drag(p, 500, 0, "left");
+  assert.deepEqual(await camera(), start, "left-dragging does nothing");
+  await drag(p, 500, 0);
+  assert.notDeepEqual(await camera(), start);
+  await p.snap("7-side");
+  await drag(p, 400, 60);
+  await p.snap("8-back");
+  await drag(p, 0, 500);
+  await p.snap("9-top");
+  assert.equal(await p.evaluate(() => document.getElementById("computer").hidden), true);
+  await p.click("#hint"); await p.click("#more"); await p.click("#more");
+  await p.waitForTimeout(100);
+  await p.snap("10-hints");
+  assert.deepEqual(p.errors, []);
+});
+
+test("zooming in never gets a click past the walls", async () => {
+  const p = await open();
+  await p.mouse.move(640, 400);
+  for (let i = 0; i < 40; i++) await p.mouse.wheel(0, -400);
+  await p.waitForTimeout(800);
+  await p.snap("11-zoomed");
+  for (let i = 0; i < 6; i++) { assert.equal(await p.spot("chest"), null); await drag(p, 200, i % 2 ? 60 : -60); }
+});
+
+test("wooden doors open with a click, and chests behind them can be reached", async () => {
+  const p = await open({}, "?level=sandbox");
+  assert.equal(await p.evaluate(() => game.world.find("wood_door")[0].open), false);
+  await p.clickBlock("wood_door");
+  assert.equal(await p.evaluate(() => game.world.find("wood_door")[0].open), true);
+  await p.snap("12-sandbox");
+});
+
+const phone = { viewport: { width: 390, height: 780 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true };
+
+test("solve the level on a phone, with a program", async () => {
+  const p = await open(phone);
+  await p.snap("13-phone");
+  const tapBlock = async type => { const s = await p.spot(type); assert.ok(s, `${type} is visible`); await p.touchscreen.tap(...s); };
+  // Act as an on-screen keyboard: edit the text box directly.
+  const type = (add, remove = 0) => p.evaluate(([add, remove]) => {
+    const t = document.querySelector("textarea");
+    t.value = t.value.slice(0, t.value.length - remove) + add;
+    t.dispatchEvent(new Event("input"));
+  }, [add, remove]);
+  const tap = async sel => { await p.tap(sel); await p.waitForTimeout(150); };
+
+  await tapBlock("computer");
+  await p.waitText(/> *$/m);
+  assert.equal(await p.evaluate(() => document.activeElement.tagName), "TEXTAREA");
+  await type("eidt"); await type("dit", 3); await type(" door\n");
+  await p.waitText(/Press Ctrl/);
+  await type("rs.setOutput(\u201cleft\u201d, true) \u2014x"); await type("", 1);
+  await p.waitText(/rs\.setOutput\("left", true\) --$/m);
+  await p.snap("14-phone-edit");
+  await tap("[data-key='341']");
+  await p.waitText(/\[Save\] Exit/);
+  assert.equal(await p.evaluate(() => document.activeElement.tagName), "TEXTAREA", "the keyboard stays up");
+  await type("\n");
+  await p.waitText(/Saved to door\.lua/);
+  await tap("[data-key='341']"); await tap("[data-key='262']"); await type("\n");
+  await p.waitText(/^> *$/m);
+  await type("sleep(9)\n"); await type("lua\n"); await type("sleep(99)\n");
+  await tap("#stop");
+  await p.waitText(/Terminated/);
+  await type("exit()\n"); await type("door\n");
+  await p.waitForFunction(() => game.world.find("iron_door").every(d => d.open));
+  await tap("#close-computer");
+
+  // Drag with one finger until the chest can be seen.
+  const cdp = await p.context().newCDPSession(p);
+  const touch = (type, ...pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+  await touch("touchStart", [150, 600]);
+  for (let i = 1; i <= 10; i++) await touch("touchMove", [150 + i * 5.2, 600 - i * 2.6]);
+  await touch("touchEnd"); await p.waitForTimeout(900);
+  const distance = () => p.evaluate(() => game.scene.controls.getDistance());
+  const far = await distance();
+  await touch("touchStart", [180, 600], [210, 600]);
+  for (let i = 1; i <= 10; i++) await touch("touchMove", [180 - i * 4, 600], [210 + i * 4, 600]);
+  await touch("touchEnd"); await p.waitForTimeout(900);
+  assert.ok(await distance() < far, "pinching zooms in");
+  await p.snap("15-phone-open");
+  await tapBlock("chest");
+  await p.waitForSelector("#victory:not([hidden])");
+  await p.waitForTimeout(200);
+  await p.snap("16-phone-victory");
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.deepEqual(p.errors, []);
+});
+
+test("fits a phone held sideways", async () => {
+  const p = await open({ ...phone, viewport: { width: 780, height: 360 } });
+  await p.tap("#hint"); await p.waitForTimeout(100);
+  await p.snap("17-landscape");
+  await p.evaluate(() => { document.getElementById("hint").click(); game.use(game.world.find("computer")[0]); });
+  await p.waitText(/> *$/m);
+  await p.snap("18-landscape-computer");
+  const box = await p.locator(".keys").boundingBox();
+  assert.ok(box.y + box.height <= 360, "the key bar is on screen");
+});

@@ -1,0 +1,5 @@
+Programs wait for things to happen with os.pullEvent( [filter] ), which returns the event name and its parameters.
+
+char, character    key, code, held    key_up, code
+paste, text        timer, id          alarm, id
+redstone           terminate

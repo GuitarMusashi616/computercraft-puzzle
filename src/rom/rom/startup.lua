@@ -1,0 +1,42 @@
+local completion = require "cc.shell.completion"
+shell.setPath(".:/rom/programs:/rom/programs/fun")
+help.setPath("/rom/help")
+
+for alias, program in pairs { ls = "list", dir = "list", cp = "copy", mv = "move", rm = "delete", clr = "clear", rs = "redstone", sh = "shell" } do
+    shell.setAlias(alias, program)
+end
+
+local function complete(program, ...) shell.setCompletionFunction("rom/programs/" .. program .. ".lua", completion.build(...)) end
+complete("cd", completion.dir)
+complete("list", completion.dir)
+complete("clear", { completion.choice, { "screen", "palette", "all" } })
+complete("copy", { completion.dirOrFile, true }, completion.dirOrFile)
+complete("move", { completion.dirOrFile, true }, completion.dirOrFile)
+complete("rename", { completion.dirOrFile, true }, completion.dirOrFile)
+complete("delete", { completion.dirOrFile, many = true })
+complete("mkdir", { completion.dir, many = true })
+complete("edit", completion.file)
+complete("help", completion.help)
+complete("id", completion.peripheral)
+complete("label", { completion.choice, { "get", "set ", "clear" } })
+complete("type", completion.dirOrFile)
+complete("set", { completion.setting, true })
+complete("alias", nil, completion.program)
+complete("shell", { completion.programWithArgs, 1, many = true })
+complete("redstone",
+    { completion.choice, { "probe", "set ", "pulse " } },
+    completion.side)
+
+if settings.get("motd.enable") then shell.run("motd") end
+
+-- Run the player's own startup program, if they have written one.
+if settings.get("shell.allow_startup") then
+    if fs.exists("startup.lua") or fs.exists("startup") and not fs.isDir("startup") then
+        shell.run("/startup")
+    end
+    if fs.isDir("startup") then
+        for _, file in ipairs(fs.list("startup")) do
+            if not fs.isDir("startup/" .. file) then shell.run("/startup/" .. file) end
+        end
+    end
+end

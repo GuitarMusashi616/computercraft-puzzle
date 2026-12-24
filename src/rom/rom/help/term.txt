@@ -1,0 +1,12 @@
+Functions in the terminal API:
+term.write( text )
+term.blit( text, colors, backgroundColors )
+term.clear() and term.clearLine()
+term.getCursorPos() and term.setCursorPos( x, y )
+term.setCursorBlink( boolean )
+term.getSize()
+term.scroll( n )
+term.isColor()
+term.setTextColor( color )
+term.setBackgroundColor( color )
+term.redirect( target )

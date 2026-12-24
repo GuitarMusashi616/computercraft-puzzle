@@ -1,0 +1,6 @@
+Welcome to CraftOS!
+Type "programs" to see the programs you can run.
+Type "help <program>" to see help for a specific program.
+Type "help index" to see all help topics.
+
+New to Lua? Try "help lua", "help edit" and "help redstone".

@@ -1,0 +1,4 @@
+shell is the program you are typing into right now.
+Press up and down to repeat earlier commands, and tab to accept a completion.
+Hold Ctrl+T (or click the red button) to stop a running program, Ctrl+R to reboot and Ctrl+S to shut down.
+A program named "startup" runs whenever the computer turns on.

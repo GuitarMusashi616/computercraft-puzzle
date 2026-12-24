@@ -1,0 +1,6 @@
+edit is a text editor for creating or modifying programs.
+
+ex:
+"edit hello" opens "hello.lua" for editing.
+
+Press Ctrl to open the menu, then use the arrow keys and enter to pick Save or Exit. Once saved, run your program by typing its name: "hello".

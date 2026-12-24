@@ -1,0 +1,8 @@
+Functions in the filesystem API:
+fs.list( path )      fs.exists( path )
+fs.isDir( path )     fs.isReadOnly( path )
+fs.getName( path )   fs.getSize( path )
+fs.makeDir( path )   fs.delete( path )
+fs.move( a, b )      fs.copy( a, b )
+fs.combine( a, b )   fs.find( wildcard )
+fs.open( path, "r"/"w"/"a" )

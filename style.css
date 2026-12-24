@@ -1,0 +1,81 @@
+:root { --s: 2px; }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; }
+body { background: linear-gradient(#6f9fee, #a9c9f7 55%, #d6e6fb); font: 16px/1.4 monospace; color: #fff; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Pixel text: see setText in src/game/font.js */
+.px { width: calc(var(--w) * var(--s)); height: calc(9 * var(--s)); margin-right: calc(3 * var(--s)); image-rendering: pixelated; vertical-align: top; }
+.px:last-child { margin-right: 0; }
+
+#view { position: fixed; inset: 0; width: 100%; height: 100%; outline: none; touch-action: none; -webkit-touch-callout: none; user-select: none; }
+#view:is([data-hover=computer], [data-hover=chest], [data-hover$=door]) { cursor: pointer; }
+
+#view.dragging { cursor: grabbing !important; }
+
+header { position: fixed; top: 16px; left: 16px; right: 200px; pointer-events: none; }
+header p { margin-top: 6px; }
+nav { position: fixed; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 6px; width: 150px; }
+
+button { min-height: 40px; padding: 6px 12px; border: 2px solid #000; background: #6f6f6f; box-shadow: inset 2px 2px #ababab, inset -2px -4px #565656; cursor: pointer; line-height: 0; }
+button:hover:not(:disabled), button:focus-visible { background: #7d87b8; box-shadow: inset 2px 2px #bcc5ee, inset -2px -4px #5a6396; outline: 2px solid #fff; }
+button:disabled { background: #2d2d2d; box-shadow: none; cursor: default; }
+
+#hints { position: fixed; top: 160px; right: 12px; width: min(380px, calc(100vw - 24px)); max-height: calc(100dvh - 230px); overflow: auto; padding: 14px; background: #100010e8; border: 2px solid #2d0a63; }
+#hint-list { list-style: none; padding: 0; }
+#hint-list li { margin-bottom: 14px; line-height: 0; }
+#hint-list .px { margin-bottom: 4px; }
+#controls { position: fixed; bottom: 16px; left: 16px; right: 16px; text-align: center; pointer-events: none; }
+
+#message { position: fixed; z-index: 3; left: 12px; right: 12px; bottom: 60px; text-align: center; pointer-events: none; opacity: 0; transition: opacity .4s; }
+#message.show { opacity: 1; transition: none; }
+
+#computer { position: fixed; z-index: 2; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: #101010a0; }
+.terminal { position: relative; line-height: 0; }
+.terminal canvas { width: 100%; image-rendering: pixelated; }
+.terminal textarea { position: absolute; left: 30%; top: 40%; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; font-size: 16px; }
+.terminal button { position: absolute; min-height: 0; padding: 0; border: 0; background: none !important; box-shadow: none !important; outline: none !important; }
+
+#victory { position: fixed; z-index: 4; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 16px; text-align: center; background: #10182080; }
+#victory h2 { --s: 5px; }
+#victory p { --s: 3px; }
+#prize canvas { width: 112px; height: 112px; image-rendering: pixelated; animation: bob 1.6s ease-in-out infinite alternate; }
+#victory .buttons { display: flex; flex-direction: column; gap: 8px; width: min(320px, 100%); margin-top: 8px; }
+@keyframes bob { to { transform: translateY(-10px); } }
+
+#error { position: fixed; inset: 40% 16px auto; text-align: center; color: #000; }
+
+@media (max-width: 640px) {
+  header { right: 124px; }
+  nav { width: 104px; }
+  nav button { padding: 4px; }
+  #sound .px, #hint .px, #reset .px { --s: 1.5px; }
+  #victory h2 { --s: 3px; }
+  #victory p { --s: 2px; }
+  #controls { --s: 1.5px; }
+}
+@media (prefers-reduced-motion: reduce) { #prize canvas { animation: none; } }
+header h1, header p, #controls, #message, #victory h2, #victory p { line-height: 0; }
+#computer:not([hidden]) ~ #message { top: 12px; bottom: auto; }
+
+/* The key bar: phones get stand-ins for the keys they lack. */
+.keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; padding: 0 4px; }
+body:not(.touch) .keys button:not(#close-computer) { display: none; }
+.keys button, .terminal { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.touch .keys button { min-width: 42px; padding: 6px 8px; }
+.touch .keys .px { --s: 1.5px; }
+.touch .terminal button::after { content: ""; position: absolute; inset: -2px -8px -2px -12px; }
+.touch button:hover:not(:focus-visible):not(:disabled) { outline: none; }
+
+/* Phones held sideways */
+@media (max-height: 480px) {
+  nav { flex-direction: row; width: auto; }
+  header { right: 330px; }
+  #hints { top: 62px; max-height: calc(100dvh - 74px); }
+  #victory { gap: 8px; }
+  #victory h2 { --s: 3px; }
+  #victory p { --s: 2px; }
+  #prize canvas { width: 64px; height: 64px; }
+  #victory .buttons { flex-direction: row; justify-content: center; width: auto; }
+}
