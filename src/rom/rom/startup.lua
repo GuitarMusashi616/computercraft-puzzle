@@ -1,5 +1,5 @@
 local completion = require "cc.shell.completion"
-shell.setPath(".:/rom/programs:/rom/programs/fun")
+shell.setPath(".:/rom/programs:/rom/programs/fun" .. (turtle and ":/rom/programs/turtle" or ""))
 help.setPath("/rom/help")
 
 for alias, program in pairs { ls = "list", dir = "list", cp = "copy", mv = "move", rm = "delete", clr = "clear", rs = "redstone", sh = "shell" } do
@@ -26,6 +26,14 @@ complete("shell", { completion.programWithArgs, 1, many = true })
 complete("redstone",
     { completion.choice, { "probe", "set ", "pulse " } },
     completion.side)
+
+if turtle then
+    local function turtle_complete(program, ...) shell.setCompletionFunction("rom/programs/turtle/" .. program .. ".lua", completion.build(...)) end
+    turtle_complete("go", { completion.choice, { "forward", "back", "up", "down", "left", "right" }, true, many = true })
+    turtle_complete("turn", { completion.choice, { "left", "right" }, true, many = true })
+    turtle_complete("equip", nil, { completion.choice, { "left", "right" } })
+    turtle_complete("unequip", { completion.choice, { "left", "right" } })
+end
 
 if settings.get("motd.enable") then shell.run("motd") end
 

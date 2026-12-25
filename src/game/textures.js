@@ -10,9 +10,10 @@ const hex = c => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), pars
 class Tile {
   constructor(seed) { this.d = new Uint8ClampedArray(S * S * 4); this.r = rng(seed); }
   set(x, y, c, shade = 1) {
-    if (x < 0 || y < 0 || x >= S || y >= S) return;
+    if (x < 0 || y < 0 || x >= S || y >= S) return this;
     const i = (y * S + x) * 4, [r, g, b] = hex(c);
     this.d.set([r * shade, g * shade, b * shade, 255], i);
+    return this;
   }
   rect(x, y, w, h, c) { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) this.set(i, j, c); return this; }
   clear(x, y, w, h) { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) this.d[(j * S + i) * 4 + 3] = 0; return this; }
@@ -81,6 +82,30 @@ function computerFront(t, screen) {
   }
 }
 
+/** Turtles: a casing like the computer's, with a dark visor instead of a screen. */
+function turtleFront(t) {
+  casing(t);
+  t.bevel(2, 2, 12, 12, "#c9c9c9", "#6b6b6b").bevel(3, 4, 10, 5, "#5a5a5a", "#dcdcdc").rect(4, 5, 8, 3, "#111111");
+  t.rect(5, 6, 2, 1, "#7fcc19").rect(9, 6, 2, 1, "#7fcc19").rect(4, 11, 8, 1, "#4a4a4a");
+}
+function lamp(t, lit) {
+  const [frame, dark, mid, light] = lit ? ["#7a4a24", "#d98a3a", "#f2c06a", "#fff0c0"] : ["#3a2416", "#4a2a18", "#5f3a22", "#75492c"];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const d = Math.hypot(x - 7.5, y - 7.5) + t.r() * 1.6;
+    t.set(x, y, d < 3.4 ? light : d < 6.4 ? mid : dark);
+  }
+  t.bevel(0, 0, S, S, frame, frame);
+  for (const [x, y] of [[3, 3], [12, 3], [3, 12], [12, 12]]) t.set(x, y, frame);
+  for (let i = 1; i < 15; i++) if (i % 5 === 2) t.rect(i, 1, 1, 2, frame).rect(i, 13, 1, 2, frame).rect(1, i, 2, 1, frame).rect(13, i, 2, 1, frame);
+}
+function bricks(t) {
+  t.noise(["#7c7c7c", "#757575", "#838383", "#797979"]);
+  for (const [y, x0] of [[0, 0], [8, 8]]) for (const x of [x0, x0 - 16]) {
+    t.rect(x, y + 7, 16, 1, "#565656").rect(x + 15, y, 1, 8, "#565656").rect(x, y, 15, 1, "#969696").rect(x, y, 1, 7, "#969696");
+  }
+}
+function torchOf(t, stick, tip, spark) { t.rect(7, 8, 2, 8, stick[0]).rect(7, 8, 1, 8, stick[1]).rect(7, 6, 2, 2, tip).set(7, 6, spark); }
+
 function chestBox(t, lid) {
   const wood = ["#a2742a", "#9a6c25", "#aa7b30", "#95681f"];
   t.noise(wood);
@@ -116,7 +141,7 @@ const PAINTERS = {
   chest_inside: t => t.noise(["#3a2911", "#33240e", "#402e14"]),
   chest_latch: t => t.noise(["#b8b8b8", "#a8a8a8"]).bevel(0, 0, S, S, "#dedede", "#6e6e6e"),
   torch: t => t.rect(7, 8, 2, 8, "#6b5130").rect(7, 8, 1, 8, "#87683f").rect(7, 6, 2, 2, "#ffd84a").set(7, 6, "#fff6b0"),
-  craft_top: t => { planks(t, ["#b08150", "#a87a4a"], "#7b5735"); t.bevel(0, 0, S, S, "#6a4a2a", "#6a4a2a").bevel(1, 1, 14, 14, "#c79a63", "#7b5735"); for (const i of [5, 10]) t.rect(3, i, 10, 1, "#5d3f22").rect(i, 3, 1, 10, "#5d3f22"); },
+  craft_top: t => { planks(t, ["#b08150", "#a87a4a"], "#7b5735"); t.bevel(0, 0, S, S, "#79553a", "#79553a").bevel(1, 1, 14, 14, "#86603f", "#7b5735"); for (const i of [5, 10]) t.rect(3, i, 10, 1, "#5d3f22").rect(i, 3, 1, 10, "#5d3f22"); },
   craft_side: t => { planks(t); t.rect(0, 0, S, 3, "#8d6238").rect(0, 3, S, 1, "#5d3f22").rect(0, 0, 2, S, "#8d6238").rect(14, 0, 2, S, "#8d6238"); t.rect(4, 6, 1, 6, "#6a4a2a").rect(3, 5, 4, 2, "#9a9a9a").rect(10, 5, 1, 7, "#6a4a2a").rect(9, 8, 3, 4, "#a8a8a8"); },
   books: t => {
     planks(t);
@@ -133,6 +158,36 @@ const PAINTERS = {
   diamond: t => t.art([
     "....dddddd....", "...dlwwlcmd...", "..dlwwlccmmd..", ".dlwwlcccmmmd.", ".dclllccmmmmd.", "..dccccmmmmd..", "...dcccmmmd...", "....dccmmd....", ".....dcmd.....", "......dd......",
   ], { d: "#0f6f66", l: "#9ff5ea", w: "#eafffc", c: "#4aedd9", m: "#2cbfae" }, 1, 3),
+  redstone_torch_on: t => torchOf(t, ["#6b5130", "#87683f"], "#ff2a14", "#ffb09a"),
+  redstone_torch_off: t => torchOf(t, ["#6b5130", "#87683f"], "#4a1410", "#5e1c16"),
+  dust: t => t.noise(["#ffffff", "#e2e2e2", "#c4c4c4", "#f2f2f2"]), // Coloured by the strength of the signal
+  lamp_on: t => lamp(t, true), lamp_off: t => lamp(t, false),
+  stone_bricks: bricks,
+  smooth_stone: t => t.noise(["#a0a0a0", "#9b9b9b", "#a5a5a5"]).bevel(0, 0, S, S, "#b2b2b2", "#848484"),
+  diamond_ore: t => {
+    t.noise(STONE);
+    for (const [x, y] of [[3, 2], [10, 3], [6, 7], [12, 9], [2, 10], [8, 12]]) t.rect(x - 1, y, 4, 2, "#5c6f70").rect(x, y - 1, 2, 4, "#5c6f70").rect(x, y, 2, 2, "#4aedd9").set(x, y, "#d8fffa");
+  },
+  turtle_front: turtleFront,
+  turtle_side: t => { casing(t); t.bevel(2, 2, 12, 12, "#c9c9c9", "#6b6b6b"); for (const y of [6, 9]) t.rect(5, y, 6, 1, "#6e6e6e").rect(5, y + 1, 6, 1, "#c2c2c2"); },
+  turtle_top: t => { casing(t); t.bevel(2, 2, 12, 12, "#c9c9c9", "#6b6b6b").bevel(5, 5, 6, 6, "#8b8b8b", "#c6c6c6"); },
+  turtle_back: t => t.noise(["#8d8d8d", "#868686", "#949494"]).bevel(4, 4, 8, 8, "#aaaaaa", "#5c5c5c"),
+  pickaxe: t => {
+    for (let i = 0; i < 10; i++) t.set(2 + i, 13 - i, i % 3 ? "#87683f" : "#6b5130").set(3 + i, 13 - i, "#4f3a1e");
+    t.art([".ddddd....", "dlwwccdd..", ".ddddcccd.", ".....dccd.", "......dccd", "......dccd", "......dccd", ".......dcd", ".......dwd", "........d."], { d: "#0f6f66", l: "#9ff5ea", w: "#eafffc", c: "#4aedd9" }, 5, 1);
+  },
+  stick: t => { for (let i = 0; i < 11; i++) t.set(2 + i, 13 - i, "#87683f").set(3 + i, 13 - i, "#5c472a"); },
+  apple: t => t.art([
+    ".....k....", "....k.gg..", ".rrrkrrg..", "rwwrrrrrr.", "rwrrrrrrr.", "rrrrrrrrd.", "rrrrrrrrd.", "rrrrrrrdd.", ".rrrrrdd..", "..rd.dd...",
+  ], { r: "#e0241c", w: "#ff9c90", d: "#9c120e", k: "#5c3a1e", g: "#5fae3a" }, 3, 3),
+  redstone: t => { for (let i = 0; i < 46; i++) { const a = t.r() * 6.3, r = t.r() * 5.4; t.set(8 + Math.cos(a) * r | 0, 9 + Math.sin(a) * r * 0.75 | 0, ["#ff1a08", "#c01208", "#8a0a05"][i % 3]); } },
+  iron_trapdoor: t => {
+    t.noise(["#c4c4c4", "#bebebe", "#cacaca", "#c1c1c1"]).bevel(0, 0, S, S, "#e6e6e6", "#8a8a8a");
+    for (const x of [3, 9]) for (const y of [3, 9]) t.bevel(x, y, 4, 4, "#7d7d7d", "#efefef").rect(x + 1, y + 1, 2, 2, "#8f8f8f");
+    [[1, 1], [14, 1], [1, 14], [14, 14]].forEach(([x, y]) => t.set(x, y, "#8f8f8f"));
+  },
+  lock: t => t.bevel(5, 2, 6, 7, "#d8d8d8", "#9a9a9a").bevel(6, 3, 4, 6, "#9a9a9a", "#d8d8d8").clear(7, 4, 2, 4)
+    .rect(3, 7, 10, 7, "#e0b030").bevel(3, 7, 10, 7, "#ffe27a", "#8a6414").rect(7, 9, 2, 3, "#3a2a10"),
   cloud: t => t.rect(0, 0, S, S, "#ffffff"),
 };
 
@@ -173,5 +228,28 @@ export function tileCanvas(name) {
   const i = NAMES.indexOf(name), c = document.createElement("canvas");
   c.width = c.height = S;
   c.getContext("2d").drawImage(atlasCanvas(), i % COLS * cell + PAD, (i / COLS | 0) * cell + PAD, S, S, 0, 0, S, S);
+  return c;
+}
+
+/** A little picture of an item, as it looks in an inventory slot. `item` comes from ITEMS. */
+export function itemIcon(item) {
+  if (item.sprite) return tileCanvas(item.sprite);
+  const [top, side] = item.cube.map(t => tileCanvas(t).getContext("2d").getImageData(0, 0, S, S).data);
+  const c = document.createElement("canvas"), g = c.getContext("2d");
+  c.width = c.height = S;
+  const img = g.createImageData(S, S);
+  // A cube seen from a corner: undo the projection for each pixel.
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const across = x + 0.5 - 8, down = y + 0.5 - 1; // The top face is a diamond, 14 wide and 7 high.
+    if (Math.abs(across) > 7) continue;
+    const u = (down / 3.5 + across / 7) / 2, v = (down / 3.5 - across / 7) / 2, wall = (down - 7 + Math.abs(across) / 2) / 7.2;
+    let from, tu, tv, shade;
+    if (u >= 0 && v >= 0 && u < 1 && v < 1) [from, tu, tv, shade] = [top, u, v, 1];
+    else if (wall >= 0 && wall < 1) [from, tu, tv, shade] = [side, across < 0 ? (across + 7) / 7 : across / 7, wall, across < 0 ? 0.8 : 0.6];
+    else continue;
+    const i = ((tv * S | 0) * S + Math.min(S - 1, tu * S | 0)) * 4;
+    img.data.set([from[i] * shade, from[i + 1] * shade, from[i + 2] * shade, 255], (y * S + x) * 4);
+  }
+  g.putImageData(img, 0, 0);
   return c;
 }

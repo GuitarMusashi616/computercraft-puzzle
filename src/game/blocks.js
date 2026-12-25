@@ -1,4 +1,5 @@
 // Block shapes. Each block is a list of boxes in sixteenths of a metre, with a texture per face.
+// `flimsy` blocks take up no real room: dropped items rest among them, and they break with the block below.
 // Directions: north is -z, south is +z, west is -x, east is +x.
 export const DIRS = { down: [0, -1, 0], up: [0, 1, 0], north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0] };
 export const OPPOSITE = { down: "up", up: "down", north: "south", south: "north", west: "east", east: "west" };
@@ -23,6 +24,9 @@ function turn(b, facing) {
 
 const cube = tex => ({ solid: true, boxes: () => [box(...FULL, tex)] });
 
+/** Redstone dust: a dot, with an arm towards everything it connects to. */
+const ARMS = { north: [[6, 0, 0], [10, 0.4, 6]], south: [[6, 0, 10], [10, 0.4, 16]], west: [[0, 0, 6], [6, 0.4, 10]], east: [[10, 0, 6], [16, 0.4, 10]] };
+
 /** The way a door's panel sits: closed doors are flush with the side they face. */
 function door(material) {
   return {
@@ -36,7 +40,7 @@ function door(material) {
   };
 }
 
-const plant = tex => ({ cross: tex, clickThrough: true, boxes: () => [] });
+const plant = tex => ({ cross: tex, clickThrough: true, flimsy: true, boxes: () => [] });
 
 export const BLOCKS = {
   grass: cube(column("grass_side", "grass_top", "dirt")),
@@ -57,10 +61,12 @@ export const BLOCKS = {
   glass_pane: { boxes: b => [turn(box([0, 0, 7], [16, 16, 9], { ...all("glass_edge"), north: "glass", south: "glass" }), b.facing)] },
   wood_door: { ...door("wood"), interactive: true },
   iron_door: { ...door("iron"), interactive: true },
+  // Fills the top of its block when closed, and hangs against its `facing` side when open.
+  iron_trapdoor: { dynamic: true, interactive: true, boxes: b => [b.open ? turn(box([0, 0, 0], [16, 16, 3], "iron_trapdoor"), b.facing) : box([0, 13, 0], [16, 16, 16], "iron_trapdoor")] },
   computer: { solid: true, interactive: true, dynamic: true, boxes: b => [turn(box(...FULL, { ...column("computer_side", "computer_top"), north: `computer_${b.screen ?? "off"}` }), b.facing)] },
   // Drawn by its own mesh, so that the lid can move. The box is only for clicking.
   chest: { interactive: true, ownMesh: true, boxes: () => [box([1, 0, 1], [15, 14, 15], "chest")] },
-  torch: { light: 14, clickThrough: true, boxes: b => b.facing ? [] : [box([7, 0, 7], [9, 10, 9], "torch")], torch: true },
+  torch: { light: 14, clickThrough: true, flimsy: true, boxes: b => b.facing ? [] : [box([7, 0, 7], [9, 10, 9], "torch")], torch: true },
   bed: {
     boxes: b => {
       const top = b.part === "head" ? "bed_pillow" : "bed_top";
@@ -68,6 +74,35 @@ export const BLOCKS = {
       return [box([0, 3, 0], [16, 9, 16], { ...all("bed_side"), up: top, down: "planks" }), ...legs.map(([x, z]) => box([x, 0, z], [x + 3, 3, z + 3], "planks"))].map(x => turn(x, b.facing));
     },
   },
+  stone_bricks: cube("stone_bricks"),
+  smooth_stone: cube("smooth_stone"),
+  diamond_ore: cube("diamond_ore"),
+
+  // Redstone. `power` is 0-15 and `arms` lists the directions the dust points in; the world works both out.
+  // `tint` colours the texture, and `hit` is a larger shape to click on.
+  redstone_dust: {
+    dynamic: true, flimsy: true, boxes: b => [box([5, 0, 5], [11, 0.4, 11], "dust"), ...(b.arms ?? []).map(d => box(...ARMS[d], "dust"))],
+    hit: () => [box([0, 0, 0], [16, 1, 16], "dust")],
+    tint: b => b.power ? [0.62 + 0.38 * b.power / 15, 0.03 + 0.12 * (b.power / 15) ** 2, 0.02] : [0.24, 0.02, 0.02],
+  },
+  // Turns off while the block it hangs from (or stands on) is powered.
+  redstone_torch: { dynamic: true, flimsy: true, clickThrough: true, torch: true, boxes: () => [] },
+  redstone_lamp: { solid: true, dynamic: true, boxes: b => [box(...FULL, b.lit ? "lamp_on" : "lamp_off")] },
+  pressure_plate: { dynamic: true, flimsy: true, interactive: true, boxes: b => [box([1, 0, 1], [15, b.pressed ? 0.5 : 1, 15], "planks")] },
+
+  // Drawn by its own mesh, so that it can glide about. The box is only for clicking.
+  turtle: { interactive: true, ownMesh: true, boxes: () => [box([2, 2, 2], [14, 14, 14], "turtle_side")] },
   grass_tuft: plant("grass_tuft"), poppy: plant("poppy"), dandelion: plant("dandelion"), cornflower: plant("cornflower"),
 };
 for (const name of ["wood_door", "iron_door"]) BLOCKS[name].dynamic = true;
+
+/** What each block is called, and what a turtle gets for mining it. */
+const NAMES = {
+  grass: ["grass_block", "dirt"], dirt: ["dirt", "dirt"], stone: ["stone", "cobblestone"], cobble: ["cobblestone", "cobblestone"],
+  planks: ["oak_planks", "oak_planks"], log: ["oak_log", "oak_log"], leaves: ["oak_leaves"], books: ["bookshelf"], path: ["dirt_path", "dirt"],
+  crafting_table: ["crafting_table", "crafting_table"], stone_bricks: ["stone_bricks", "stone_bricks"], smooth_stone: ["smooth_stone", "smooth_stone"],
+  diamond_ore: ["diamond_ore", "diamond"], grass_tuft: ["short_grass"], redstone_dust: ["redstone_wire", "redstone"], pressure_plate: ["oak_pressure_plate"],
+  planks_stairs: ["oak_stairs"], planks_slab: ["oak_slab"], wood_door: ["oak_door"], bed: ["red_bed"],
+};
+export const blockName = b => b.type === "computer" ? "computercraft:computer_normal" : b.type === "turtle" ? "computercraft:turtle_normal" : "minecraft:" + (NAMES[b.type]?.[0] ?? b.type);
+export const blockDrop = b => NAMES[b.type]?.[1] && "minecraft:" + NAMES[b.type][1];

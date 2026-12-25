@@ -121,6 +121,8 @@ export class Machine {
    * @param {Record<string, string|null>} [o.files] Saved files (null marks a directory).
    * @param {boolean} [o.advanced]
    * @param {(outputs: Record<string, number>) => void} [o.onRedstone]
+   * @param {object} [o.turtle] Makes this a turtle: what it knows about itself, from turtleState().
+   * @param {(id: number, name: string, args: any[]) => void} [o.onTurtle] A command for the turtle's body. Answer with turtleResponse().
    * @param {(path: string, data: string|null|undefined) => void} [o.onFile] undefined means deleted.
    * @param {(term: Terminal) => void} [o.onScreen]
    * @param {(state: "off"|"reboot") => void} [o.onStop]
@@ -142,7 +144,9 @@ export class Machine {
     this.redstone = Object.fromEntries(SIDES.map(s => [s, 0]));
     this.inputs = Object.fromEntries(SIDES.map(s => [s, 0]));
     this.bundled = Object.fromEntries(SIDES.map(s => [s, 0]));
-    this.term = new Terminal(51, 19, !!o.advanced);
+    this.turtle = o.turtle;
+    this.nextCommand = 0;
+    this.term = o.turtle ? new Terminal(39, 13, !!o.advanced) : new Terminal(51, 19, !!o.advanced);
     this.fs = new FileSystem(romFiles, o.files ?? {}, (p, d) => o.onFile?.(p, d));
     this.createVM();
     this.resume([]);
@@ -227,6 +231,23 @@ export class Machine {
     if (!this.running || this.queue.length >= MAX_EVENTS) return;
     this.queue.push([name, ...args]);
     this.pump();
+  }
+
+  /** A turtle command has finished. */
+  turtleResponse(id, result, state) {
+    const changed = JSON.stringify(state.slots) !== JSON.stringify(this.turtle.slots);
+    this.turtle = state;
+    // Straight into the queue: a response lost to a full queue would leave the program waiting for ever.
+    this.queue.push(["turtle_response", id, ...result]);
+    if (changed) this.queueEvent("turtle_inventory");
+    this.pump();
+  }
+
+  /** The redstone signals reaching the computer have changed. */
+  setInputs(inputs) {
+    if (SIDES.every(s => (inputs[s] ?? 0) === this.inputs[s])) return;
+    for (const s of SIDES) this.inputs[s] = inputs[s] ?? 0;
+    this.queueEvent("redstone");
   }
 
   pump() {
@@ -383,7 +404,18 @@ export class Machine {
       blshift: bit32.lshift, blogic_rshift: bit32.rshift, brshift: bit32.arshift,
     };
 
+    // The parts of the turtle API that need no waiting. rom/apis/turtle.lua builds the rest on top of `start`.
+    const turtle = this.turtle && {
+      start: a => { const id = this.nextCommand++; this.o.onTurtle?.(id, a[0], a.slice(1)); return [id]; },
+      getFuelLevel: () => [this.turtle.fuel],
+      getFuelLimit: () => [this.turtle.fuelLimit],
+      getSelectedSlot: () => [this.turtle.selected],
+      getItem: a => { const s = this.turtle.slots[a[0] - 1]; return s ? [s] : []; },
+      getEquipped: a => [this.turtle[a[0]] ?? undefined],
+    };
+
     return {
+      ...(turtle && { __turtle: turtle }),
       term: this.term.api(), fs: this.fs.api(), os, bit32, bit, redstone,
       _HOST: "ComputerCraft 1.122.0 (Minecraft 1.21.1)",
       _CC_DEFAULT_SETTINGS: "",

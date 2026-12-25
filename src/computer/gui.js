@@ -1,11 +1,24 @@
 // The computer's screen, as it appears when you use one: a 51x19 terminal in a casing, with a power and a
-// terminate button down the left side. Drawn at one canvas pixel per Minecraft GUI pixel, then scaled up.
-import { FONT_W, FONT_H, pixel } from "../game/font.js";
+// terminate button down the left side. Turtles have a 39x13 terminal, and their inventory beside it. Drawn at one canvas pixel per Minecraft GUI pixel, then scaled up.
+import { FONT_W, FONT_H, pixel, textCanvas } from "../game/font.js";
+import { itemIcon } from "../game/textures.js";
+import { ITEMS } from "../game/items.js";
 
-const COLS = 51, ROWS = 19, MARGIN = 2, BORDER = 12, SIDEBAR = 17;
-const TERM_W = COLS * FONT_W + MARGIN * 2, TERM_H = ROWS * FONT_H + MARGIN * 2;
-const WIDTH = SIDEBAR + BORDER * 2 + TERM_W, HEIGHT = BORDER * 2 + TERM_H;
+const MARGIN = 2, BORDER = 12, SIDEBAR = 17, SLOT = 18;
 const TERM_X = SIDEBAR + BORDER, TERM_Y = BORDER;
+
+function sizes(cols, rows, inventory) {
+  const termW = cols * FONT_W + MARGIN * 2, termH = rows * FONT_H + MARGIN * 2;
+  const m = { cols, rows, termW, termH, width: SIDEBAR + BORDER * 2 + termW + (inventory ? SLOT * 4 + 8 : 0), height: BORDER * 2 + termH, slots: [] };
+  if (inventory) {
+    const x = TERM_X + termW + 8, y = TERM_Y + 24;
+    // What it has equipped, then the sixteen slots
+    ["left", "right"].forEach((side, i) => m.slots.push({ side, x: x + SLOT + i * SLOT, y: TERM_Y }));
+    for (let i = 0; i < 16; i++) m.slots.push({ slot: i + 1, x: x + i % 4 * SLOT, y: y + (i >> 2) * SLOT });
+  }
+  return m;
+}
+const COMPUTER = sizes(51, 19, false), TURTLE = sizes(39, 13, true);
 const HOLD = 500; // Ctrl+T, Ctrl+R and Ctrl+S must be held for half a second.
 
 // KeyboardEvent.code -> GLFW key code
@@ -31,12 +44,12 @@ const FILLER = "\n\n\n\n\n\n\n\n";
 const toChar = c => { const n = c.codePointAt(0); return n >= 32 && n < 256 && n !== 127 ? String.fromCharCode(n) : "?"; };
 
 export class ComputerGui {
-  constructor(root, onClose) {
+  /** `onLayout(height)` hears how much of the bottom of the page the screen covers: 0 unless it is a turtle's. */
+  constructor(root, onClose, onLayout) {
     this.root = root;
     this.onClose = onClose;
+    this.onLayout = onLayout;
     this.canvas = root.querySelector("canvas");
-    this.canvas.width = WIDTH;
-    this.canvas.height = HEIGHT;
     this.ctx = this.canvas.getContext("2d");
     this.input = root.querySelector("textarea");
     this.power = root.querySelector("[data-act=power]");
@@ -44,12 +57,9 @@ export class ComputerGui {
     this.held = new Set();
     this.timers = {};
     this.glyphs = new Map();
-    this.frame = this.drawFrame();
+    this.icons = {};
+    this.use(COMPUTER);
 
-    // Place the real buttons over the drawn ones.
-    [this.power, this.terminate].forEach((b, i) => Object.assign(b.style, {
-      left: `${4 / WIDTH * 100}%`, top: `${(BORDER + 5 + i * 16) / HEIGHT * 100}%`, width: `${12 / WIDTH * 100}%`, height: `${12 / HEIGHT * 100}%`,
-    }));
     this.power.onclick = () => { this.client.on ? this.client.turnOff() : this.client.turnOn(); this.input.focus(); };
     this.terminate.onclick = () => { this.client.queueEvent("terminate"); this.input.focus(); };
     for (const b of [this.power, this.terminate]) for (const e of ["mouseenter", "mouseleave", "focus", "blur"]) b.addEventListener(e, () => this.draw());
@@ -64,6 +74,7 @@ export class ComputerGui {
     this.canvas.addEventListener("pointerup", e => this.mouse(e, "mouse_up"));
     this.canvas.addEventListener("wheel", e => { e.preventDefault(); this.mouse(e, "mouse_scroll"); }, { passive: false });
     this.canvas.addEventListener("contextmenu", e => e.preventDefault());
+    this.canvas.addEventListener("pointermove", e => { this.canvas.title = this.slotName(e); });
     root.addEventListener("pointerdown", e => { if (e.target === root) this.close(); });
     root.addEventListener("keydown", e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); this.close(); } });
     for (const b of root.querySelectorAll("[data-key]")) this.keyButton(b, Number(b.dataset.key));
@@ -76,8 +87,27 @@ export class ComputerGui {
 
   get isOpen() { return !this.root.hidden; }
 
-  open(client) {
+  /** Take on the shape of a computer or a turtle. */
+  use(m) {
+    if (this.m === m) return;
+    this.m = m;
+    this.canvas.width = m.width;
+    this.canvas.height = m.height;
+    this.frame = this.drawFrame();
+    // Place the real buttons over the drawn ones.
+    [this.power, this.terminate].forEach((b, i) => Object.assign(b.style, {
+      left: `${4 / m.width * 100}%`, top: `${(BORDER + 5 + i * 16) / m.height * 100}%`, width: `${12 / m.width * 100}%`, height: `${12 / m.height * 100}%`,
+    }));
+  }
+
+  /** `turtle` is the turtle's block, if it is one. Its screen sits at the bottom, so you can watch it work. */
+  open(client, turtle) {
+    this.close();
     this.client = client;
+    this.turtle = turtle;
+    this.use(turtle ? TURTLE : COMPUTER);
+    this.root.classList.toggle("docked", !!turtle);
+    this.root.setAttribute("aria-label", turtle ? "Turtle" : "Computer");
     this.root.hidden = false;
     this.resetInput();
     this.layout();
@@ -92,6 +122,7 @@ export class ComputerGui {
     clearInterval(this.blinker);
     this.root.hidden = true;
     this.input.blur();
+    this.onLayout(0);
     this.onClose();
   }
 
@@ -99,12 +130,16 @@ export class ComputerGui {
     if (!this.isOpen) return;
     // Scale by a whole number of device pixels when there is room, so that text stays crisp.
     const dpr = devicePixelRatio || 1, vw = visualViewport?.width ?? innerWidth, vh = visualViewport?.height ?? innerHeight;
-    const fit = Math.min((vw - 8) / WIDTH, (vh - this.root.querySelector(".keys").offsetHeight - 20) / HEIGHT);
+    const { width, height } = this.m, keys = this.root.querySelector(".keys").offsetHeight + 20;
+    // Leave half the page to see the turtle in, when there is room.
+    const room = this.turtle ? Math.max(vh * 0.5, Math.min(vh, 330)) - keys : vh - keys;
+    const fit = Math.min((vw - 8) / width, room / height);
     const whole = Math.floor(fit * dpr) / dpr;
     const scale = Math.min(whole > 0 && whole / fit > 0.6 ? whole : fit, 4);
-    this.canvas.parentElement.style.width = WIDTH * scale + "px";
+    this.canvas.parentElement.style.width = width * scale + "px";
     this.root.style.height = vh + "px";
     this.root.style.top = (visualViewport?.offsetTop ?? 0) + "px"; // iOS scrolls the page instead of resizing it.
+    this.onLayout(this.turtle ? innerHeight - vh + height * scale + keys : 0);
   }
 
   // ---- Input ----
@@ -185,15 +220,35 @@ export class ComputerGui {
   mouse(e, name) {
     if (!this.client.screen?.colour) return; // Only advanced computers have a touch screen.
     const r = this.canvas.getBoundingClientRect();
-    const x = Math.floor(((e.clientX - r.left) / r.width * WIDTH - TERM_X - MARGIN) / FONT_W) + 1;
-    const y = Math.floor(((e.clientY - r.top) / r.height * HEIGHT - TERM_Y - MARGIN) / FONT_H) + 1;
-    if (x < 1 || y < 1 || x > COLS || y > ROWS) return;
+    const x = Math.floor(((e.clientX - r.left) / r.width * this.m.width - TERM_X - MARGIN) / FONT_W) + 1;
+    const y = Math.floor(((e.clientY - r.top) / r.height * this.m.height - TERM_Y - MARGIN) / FONT_H) + 1;
+    if (x < 1 || y < 1 || x > this.m.cols || y > this.m.rows) return;
     this.client.queueEvent(name, name === "mouse_scroll" ? Math.sign(e.deltaY) : [1, 3, 2][e.button], x, y);
   }
 
   // ---- Drawing ----
 
+  slotName(e) {
+    if (!this.turtle) return "";
+    const r = this.canvas.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * this.m.width, y = (e.clientY - r.top) / r.height * this.m.height;
+    const s = this.m.slots.find(s => x >= s.x && y >= s.y && x < s.x + SLOT && y < s.y + SLOT);
+    if (!s) return "";
+    const name = s.side ? this.turtle[s.side] : this.turtle.slots[s.slot - 1]?.name, place = s.side ? `Equipped ${s.side}` : `Slot ${s.slot}`;
+    return name ? `${place}: ${ITEMS[name].title}` : place;
+  }
+
+  drawInventory(g) {
+    for (const { side, slot, x, y } of this.m.slots) {
+      const item = side ? this.turtle[side] && { name: this.turtle[side], count: 1 } : this.turtle.slots[slot - 1];
+      if (slot === this.turtle.selected) { g.fillStyle = "#fff"; g.fillRect(x - 1, y - 1, SLOT + 2, SLOT + 2); g.fillStyle = "#8b8b8b"; g.fillRect(x + 1, y + 1, SLOT - 2, SLOT - 2); }
+      if (!item) continue;
+      g.drawImage(this.icons[item.name] ??= itemIcon(ITEMS[item.name]), x + 1, y + 1);
+      if (item.count > 1) { const n = textCanvas(String(item.count)); g.drawImage(n, x + SLOT - n.width, y + SLOT - 9); }
+    }
+  }
+
   drawFrame() {
+    const { width: WIDTH, height: HEIGHT, termW: TERM_W, termH: TERM_H } = this.m;
     const c = document.createElement("canvas");
     c.width = WIDTH; c.height = HEIGHT;
     const g = c.getContext("2d");
@@ -210,6 +265,7 @@ export class ComputerGui {
     rect(TERM_X - 2, TERM_Y - 2, TERM_W + 4, TERM_H + 4, "#6a6a6a");
     rect(TERM_X, TERM_Y, TERM_W + 2, TERM_H + 2, "#dcdcdc");
     rect(TERM_X - 1, TERM_Y - 1, TERM_W + 2, TERM_H + 2, "#2a2a2a");
+    for (const { x, y } of this.m.slots) { rect(x, y, SLOT, SLOT, "#4a4a4a"); rect(x + 1, y + 1, SLOT - 1, SLOT - 1, "#dcdcdc"); rect(x + 1, y + 1, SLOT - 2, SLOT - 2, "#8b8b8b"); }
     return c;
   }
 
@@ -243,11 +299,12 @@ export class ComputerGui {
     };
     button(0, this.power, on ? "#4f9e3a" : "#7a7a7a", ["..##..", "#.##.#", "#.##.#", "#....#", "#....#", ".####."]);
     button(1, this.terminate, "#b23a32", ["#....#", ".#..#.", "..##..", "..##..", ".#..#.", "#....#"]);
-    this.power.title = on ? "Turn this computer off (hold Ctrl+S)" : "Turn this computer on";
+    this.power.title = on ? `Turn this ${this.turtle ? "turtle" : "computer"} off (hold Ctrl+S)` : `Turn this ${this.turtle ? "turtle" : "computer"} on`;
     this.power.setAttribute("aria-label", this.power.title);
 
+    if (this.turtle) this.drawInventory(g);
     g.fillStyle = "#111";
-    g.fillRect(TERM_X, TERM_Y, TERM_W, TERM_H);
+    g.fillRect(TERM_X, TERM_Y, this.m.termW, this.m.termH);
     if (!screen) return;
     const palette = screen.palette.map(v => {
       let r = v >> 16 & 255, gr = v >> 8 & 255, b = v & 255;

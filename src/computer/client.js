@@ -5,7 +5,11 @@ let workerUrl;
 const STUCK_AFTER = 10; // seconds
 
 export class ComputerClient {
-  /** @param {{storageKey: string, advanced?: boolean, onRedstone: Function, onState: Function}} o */
+  /**
+   * @param {{storageKey: string, advanced?: boolean, onRedstone: Function, onState: Function,
+   *   files?: Record<string, string>, turtle?: () => object, onTurtle?: Function}} o
+   * `files` are put (back) on the computer every time the level starts. `turtle` gives a turtle's current state.
+   */
   constructor(o) {
     this.o = o;
     this.on = false;
@@ -13,6 +17,7 @@ export class ComputerClient {
     this.worldStart = Date.now();
     this.saved = { files: {}, label: undefined };
     try { Object.assign(this.saved, JSON.parse(localStorage.getItem(o.storageKey) ?? "{}")); } catch { /* No storage, or it is corrupt: start afresh. */ }
+    Object.assign(this.saved.files, o.files);
   }
 
   save() {
@@ -31,7 +36,8 @@ export class ComputerClient {
     const worker = this.worker = new Worker(workerUrl);
     worker.onmessage = e => { if (worker === this.worker) this.receive(e.data); };
     worker.onerror = e => { console.error("Computer crashed:", e.message); if (worker === this.worker) this.turnOff(); };
-    worker.postMessage({ type: "boot", options: { files: this.saved.files, label: this.saved.label, advanced: this.o.advanced, worldStart: this.worldStart } });
+    worker.postMessage({ type: "boot", options: { files: this.saved.files, label: this.saved.label, advanced: this.o.advanced, worldStart: this.worldStart, turtle: this.o.turtle?.() } });
+    this.inputs = undefined;
 
     // Programs are stopped after 7 seconds of not yielding. If even that fails, pull the plug.
     let missed = 0;
@@ -53,6 +59,16 @@ export class ComputerClient {
     this.o.onState();
   }
 
+  /** Tell a turtle's program how its command went. */
+  answer(id, result) { this.worker?.postMessage({ type: "turtle", id, result, state: this.o.turtle() }); }
+
+  setInputs(inputs) {
+    const text = JSON.stringify(inputs);
+    if (!this.on || text === this.inputs) return;
+    this.inputs = text;
+    this.worker.postMessage({ type: "inputs", inputs });
+  }
+
   reboot() { this.turnOff(); this.turnOn(); }
 
   queueEvent(...event) { this.worker?.postMessage({ type: "event", event }); }
@@ -61,6 +77,7 @@ export class ComputerClient {
     switch (type) {
       case "screen": this.screen = value; this.o.onState(); break;
       case "redstone": this.o.onRedstone(value); break;
+      case "turtle": this.o.onTurtle(value); break;
       case "label": this.saved.label = value; this.save(); break;
       case "file":
         if (value.data === undefined) delete this.saved.files[value.path]; else this.saved.files[value.path] = value.data;

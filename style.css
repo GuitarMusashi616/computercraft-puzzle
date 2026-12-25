@@ -10,7 +10,7 @@ body { background: linear-gradient(#6f9fee, #a9c9f7 55%, #d6e6fb); font: 16px/1.
 .px:last-child { margin-right: 0; }
 
 #view { position: fixed; inset: 0; width: 100%; height: 100%; outline: none; touch-action: none; -webkit-touch-callout: none; user-select: none; }
-#view:is([data-hover=computer], [data-hover=chest], [data-hover$=door]) { cursor: pointer; }
+#view:is([data-hover=computer], [data-hover=turtle], [data-hover=chest], [data-hover=redstone_dust], [data-hover=pressure_plate], [data-hover$=door]) { cursor: pointer; }
 
 #view.dragging { cursor: grabbing !important; }
 
@@ -22,7 +22,7 @@ button { min-height: 40px; padding: 6px 12px; border: 2px solid #000; background
 button:hover:not(:disabled), button:focus-visible { background: #7d87b8; box-shadow: inset 2px 2px #bcc5ee, inset -2px -4px #5a6396; outline: 2px solid #fff; }
 button:disabled { background: #2d2d2d; box-shadow: none; cursor: default; }
 
-#hints { position: fixed; top: 160px; right: 12px; width: min(380px, calc(100vw - 24px)); max-height: calc(100dvh - 230px); overflow: auto; padding: 14px; background: #100010e8; border: 2px solid #2d0a63; }
+#hints { position: fixed; top: 206px; right: 12px; width: min(380px, calc(100vw - 24px)); max-height: calc(100dvh - 276px); overflow: auto; padding: 14px; background: #100010e8; border: 2px solid #2d0a63; }
 #hint-list { list-style: none; padding: 0; }
 #hint-list li { margin-bottom: 14px; line-height: 0; }
 #hint-list .px { margin-bottom: 4px; }
@@ -44,13 +44,43 @@ button:disabled { background: #2d2d2d; box-shadow: none; cursor: default; }
 #victory .buttons { display: flex; flex-direction: column; gap: 8px; width: min(320px, 100%); margin-top: 8px; }
 @keyframes bob { to { transform: translateY(-10px); } }
 
+/* The level menu */
+#menu { position: fixed; z-index: 5; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 32px 16px; overflow: auto; text-align: center; background: #101820d8; }
+#menu > :first-child { margin-top: auto; }
+#menu > :last-child { margin-bottom: auto; }
+#menu h2, #menu p { line-height: 0; }
+#menu h2 { --s: 4px; }
+#menu > * { flex: none; }
+#level-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 250px)); justify-content: center; gap: 10px; width: 100%; max-width: 780px; margin: 10px 0; }
+#level-list button { position: relative; display: block; width: 100%; height: 100%; padding: 6px 6px 12px; }
+#level-list .picture { width: 100%; aspect-ratio: 8 / 5; margin-bottom: 10px; border: 2px solid #000; background: linear-gradient(#6f9fee, #d6e6fb); }
+#level-list .picture canvas { display: block; width: 100%; height: 100%; }
+#level-list .name { display: block; }
+#level-list .done { position: absolute; top: 12px; right: 12px; padding: 5px 6px; background: #1c6b1c; border: 2px solid #000; }
+#level-list button:disabled .picture canvas { filter: grayscale(1) brightness(.4); }
+#level-list .lock { position: absolute; top: 0; left: 0; right: 0; width: 48px; margin: 15% auto 0; image-rendering: pixelated; }
+#creative-label { display: flex; align-items: center; gap: 10px; min-height: 40px; line-height: 0; cursor: pointer; }
+#creative { appearance: none; flex: none; width: 24px; height: 24px; margin: 0; border: 2px solid #000; background: #2d2d2d; box-shadow: inset 2px 2px #1a1a1a, inset -2px -2px #565656; cursor: pointer; }
+#creative:checked { background: #5fce3a; box-shadow: inset 0 0 0 4px #2d2d2d; }
+#creative:is(:hover, :focus-visible) { outline: 2px solid #fff; }
+#close-menu { width: min(320px, 100%); }
+
+/* A turtle's screen sits at the bottom, and leaves the world in view and in reach. */
+#computer.docked { justify-content: flex-end; padding-bottom: 6px; background: none; pointer-events: none; }
+#computer.docked > * { pointer-events: auto; }
+#computer.docked:not([hidden]) ~ #message { top: 84px; }
+body:has(#computer.docked:not([hidden])) #controls { visibility: hidden; }
+
 #error { position: fixed; inset: 40% 16px auto; text-align: center; color: #000; }
 
 @media (max-width: 640px) {
   header { right: 124px; }
   nav { width: 104px; }
   nav button { padding: 4px; }
-  #sound .px, #hint .px, #reset .px { --s: 1.5px; }
+  nav .px { --s: 1.5px; }
+  #menu h2 { --s: 2.5px; }
+  #level-list { grid-template-columns: 1fr 1fr; }
+  #menu p, #level-list .px, #creative-label { --s: 1.5px; }
   #victory h2 { --s: 3px; }
   #victory p { --s: 2px; }
   #controls { --s: 1.5px; }
@@ -71,7 +101,7 @@ body:not(.touch) .keys button:not(#close-computer) { display: none; }
 /* Phones held sideways */
 @media (max-height: 480px) {
   nav { flex-direction: row; width: auto; }
-  header { right: 330px; }
+  header { right: 420px; }
   #hints { top: 62px; max-height: calc(100dvh - 74px); }
   #victory { gap: 8px; }
   #victory h2 { --s: 3px; }

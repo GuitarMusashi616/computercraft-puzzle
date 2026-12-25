@@ -82,7 +82,7 @@ function sleep(time)
 end
 os.sleep = sleep
 
-function os.version() return "CraftOS 1.9" end
+function os.version() return turtle and "TurtleOS 1.9" or "CraftOS 1.9" end
 
 -- Terminal input and output
 
@@ -393,6 +393,11 @@ colours = setmetatable({ grey = colors.gray, lightGrey = colors.lightGray }, nil
 for k, v in pairs(colors) do if k ~= "gray" and k ~= "lightGray" then colours[k] = v end end
 for _, name in ipairs { "term", "keys", "window", "settings", "textutils", "parallel", "peripheral", "paintutils", "vector", "io", "help" } do
     load_api(name)
+end
+
+if __turtle then
+    load_api("turtle")
+    __turtle = nil
 end
 
 settings.define("shell.allow_startup", { default = true, description = "Run startup files when the computer turns on.", type = "boolean" })

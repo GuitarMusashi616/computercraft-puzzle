@@ -1,0 +1,29 @@
+Functions in the turtle API. Those marked * also have Up and Down versions, such as turtle.digDown().
+
+Moving (each move burns 1 fuel; turning is free):
+turtle.forward()  turtle.back()
+turtle.up()  turtle.down()
+turtle.turnLeft()  turtle.turnRight()
+
+Looking:
+turtle.detect() *
+turtle.inspect() *
+
+Items, in slots 1 to 16:
+turtle.select( slot )
+turtle.getItemCount( [slot] )
+turtle.getItemDetail( [slot] )
+turtle.drop( [count] ) *
+turtle.suck( [count] ) *
+turtle.place() *
+
+Fuel:
+turtle.getFuelLevel()
+turtle.refuel( [count] )
+
+Tools:
+turtle.dig() *
+turtle.equipLeft()  turtle.equipRight()
+
+Most return true, or false and the reason.
+Programs: go, turn, refuel, equip, unequip, craft. For example, "go forward 3".

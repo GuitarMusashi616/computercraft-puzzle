@@ -28,6 +28,12 @@ const SOUNDS = {
   iron: () => { thud(0, 0.25, 2200, 0.6); tone(0, 320, 0.3, { type: "triangle", volume: 0.12, to: 210 }); thud(0.12, 0.18, 1200, 0.5); },
   wood: () => { thud(0, 0.18, 700, 0.8); thud(0.08, 0.14, 500, 0.6); },
   chest: () => { tone(0, 170, 0.4, { type: "sawtooth", volume: 0.03, to: 260 }); thud(0.02, 0.3, 500, 0.5); },
+  move: () => { tone(0, 95, 0.32, { type: "sawtooth", volume: 0.025, to: 120 }); thud(0, 0.3, 300, 0.12); },
+  dig: () => { thud(0, 0.1, 1600, 0.5); thud(0.12, 0.1, 1300, 0.5); thud(0.24, 0.16, 900, 0.7); },
+  drop: () => tone(0, 520, 0.12, { type: "triangle", volume: 0.1, to: 260 }),
+  plate: () => { tone(0, 420, 0.05, { volume: 0.05 }); tone(0.06, 560, 0.07, { volume: 0.05 }); },
+  equip: () => { thud(0, 0.08, 2600, 0.4); tone(0.02, 700, 0.09, { type: "triangle", volume: 0.12, to: 900 }); },
+  refuel: () => { thud(0, 0.4, 700, 0.35); tone(0.05, 180, 0.35, { type: "sawtooth", volume: 0.03, to: 320 }); },
   win: () => [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(i * 0.11, f, 0.28, { volume: 0.05 })),
 };
 export function play(name) {

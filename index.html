@@ -4,18 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>ComputerCraft Puzzle</title>
-<meta name="description" content="A voxel puzzle game where you open doors by programming a ComputerCraft computer in Lua.">
+<meta name="description" content="A voxel puzzle game where you program ComputerCraft computers and turtles in Lua.">
 <link rel="icon" href="assets/icon.svg">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<canvas id="view" tabindex="-1" aria-label="A small house on a floating island. Drag to look around it."></canvas>
+<canvas id="view" tabindex="-1" aria-label="The level: a small floating island. Drag to look around it."></canvas>
 
 <header>
   <h1 id="title"></h1>
   <p id="goal"></p>
 </header>
 <nav>
+  <button id="levels" data-text="Levels"></button>
   <button id="hint" data-text="Hint"></button>
   <button id="reset" data-text="Reset"></button>
   <button id="sound"></button>
@@ -50,12 +51,21 @@
 <div id="victory" hidden role="dialog" aria-labelledby="victory-title">
   <div id="prize"></div>
   <h2 id="victory-title" data-text="Level complete!" data-colour="#55ffff"></h2>
-  <p data-text="You found the diamonds."></p>
+  <p id="victory-text"></p>
   <div class="buttons">
     <button id="next"></button>
+    <button id="victory-levels" data-text="Choose a level"></button>
     <button id="replay" data-text="Play again"></button>
     <button id="stay" data-text="Look around"></button>
   </div>
+</div>
+
+<div id="menu" hidden role="dialog" aria-labelledby="menu-title">
+  <h2 id="menu-title" data-text="ComputerCraft Puzzle" data-colour="#ffff55"></h2>
+  <p id="menu-text"></p>
+  <ol id="level-list"></ol>
+  <label id="creative-label"><input type="checkbox" id="creative"><span data-text="Creative mode: play any level"></span></label>
+  <button id="close-menu" data-text="Back to the level"></button>
 </div>
 
 <p id="error" hidden>This game needs WebGL, which your browser has turned off or doesn't support.</p>

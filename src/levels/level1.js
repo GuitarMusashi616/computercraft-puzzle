@@ -2,6 +2,7 @@ export default {
   id: 1,
   title: "The Iron Door",
   goal: "Open the chest inside the house",
+  won: "You found the diamonds.",
   hints: [
     "Iron doors can't be opened by hand. They need a redstone signal.",
     "Click the computer beside the door. Computers can send redstone signals from any of their six sides.",

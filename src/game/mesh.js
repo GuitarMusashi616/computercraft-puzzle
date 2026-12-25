@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { BLOCKS, DIRS } from "./blocks.js";
-import { uv } from "./textures.js";
+import { ITEMS } from "./items.js";
+import { uv, tileCanvas } from "./textures.js";
 
 // For each face: the axis it points along, then two axes (u, v) with u x v = the outward normal,
 // and how texture coordinates run across it.
@@ -80,7 +81,8 @@ export function buildWorld(world, filter) {
       }
       continue;
     }
-    if (def.torch) { torch(m, b); continue; }
+    if (def.torch) { torch(m, b, b.type === "redstone_torch" ? b.lit ? "redstone_torch_on" : "redstone_torch_off" : "torch"); continue; }
+    const paint = def.tint?.(b);
 
     for (const box of world.boxes(b)) {
       const flush = name => { const n = FACES[name].n, a = n.findIndex(Boolean); return n[a] > 0 ? box.max[a] === 16 : box.min[a] === 0; };
@@ -100,7 +102,7 @@ export function buildWorld(world, filter) {
         });
       };
       m.box(box, pos,
-        (name, k) => (shades[name] ??= lightFace(name))[k],
+        (name, k) => { const c = (shades[name] ??= lightFace(name))[k]; return paint ? c.map((v, i) => v * paint[i]) : c; },
         name => flush(name) && opaque(world.get(...add(pos, FACES[name].n))));
     }
   }
@@ -108,19 +110,87 @@ export function buildWorld(world, filter) {
 }
 
 /** Torches lean when they hang from a wall. */
-function torch(m, b) {
+function torch(m, b, tile) {
   const lean = b.facing ? DIRS[b.facing] : [0, 0, 0], y0 = b.facing ? 3 : 0, white = [1, 1, 1];
   const at = (x, y, z) => { // Shear the torch, with its base against the wall.
     const k = b.facing ? -7 + (y - 6) * 0.4 : 0;
     return [b.x + (x + lean[0] * k) / 16, b.y + (y - 6 + y0 + 6) / 16, b.z + (z + lean[2] * k) / 16];
   };
-  const T = (u, v) => uv("torch", u, v);
+  const T = (u, v) => uv(tile, u, v);
   const sides = [[7, 9, 9, 9], [9, 9, 9, 7], [9, 7, 7, 7], [7, 7, 7, 9]];
   for (const [x1, z1, x2, z2] of sides) m.quad([at(x1, 0, z1), at(x2, 0, z2), at(x2, 10, z2), at(x1, 10, z1)], [T(7, 16), T(9, 16), T(9, 6), T(7, 6)], [white, white, white, white]);
   m.quad([at(7, 10, 9), at(9, 10, 9), at(9, 10, 7), at(7, 10, 7)], [T(7, 8), T(9, 8), T(9, 6), T(7, 6)], [white, white, white, white]);
 }
 
-const TURN = { south: 0, east: Math.PI / 2, north: Math.PI, west: -Math.PI / 2 };
+const full = ([up, side]) => ({ up, down: up, north: side, south: side, west: side, east: side });
+
+/** An item, about a metre across and centred on the origin. `flat` says which material it needs. */
+export function buildItem(name, light = [15, 0]) {
+  const { cube, sprite } = ITEMS[name];
+  if (sprite) return { geometry: spriteGeometry(sprite), flat: true };
+  const m = new MeshBuilder();
+  m.box({ min: [0, 0, 0], max: [16, 16, 16], tex: full(cube) }, [-0.5, -0.5, -0.5], face => tint(...light, FACES[face].shade));
+  return { geometry: m.geometry(), flat: false };
+}
+
+/** A sprite given thickness, like an item lying in the world. It has its own colours, and needs no texture. */
+export function spriteGeometry(tile) {
+  const data = tileCanvas(tile).getContext("2d").getImageData(0, 0, 16, 16).data;
+  const position = [], color = [], index = [];
+  const at = (x, y) => x >= 0 && y >= 0 && x < 16 && y < 16 && data[(y * 16 + x) * 4 + 3] > 0;
+  const quad = (pts, rgb, shade) => {
+    const i = position.length / 3;
+    for (const p of pts) { position.push(p[0] / 16 - 0.5, 0.5 - p[1] / 16, p[2] / 16); color.push(...rgb.map(v => v / 255 * shade)); }
+    index.push(i, i + 1, i + 2, i, i + 2, i + 3);
+  };
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    if (!at(x, y)) continue;
+    const rgb = [...data.slice((y * 16 + x) * 4, (y * 16 + x) * 4 + 3)], z = 0.6;
+    quad([[x, y + 1, z], [x + 1, y + 1, z], [x + 1, y, z], [x, y, z]], rgb, 1);
+    quad([[x + 1, y + 1, -z], [x, y + 1, -z], [x, y, -z], [x + 1, y, -z]], rgb, 1);
+    if (!at(x, y - 1)) quad([[x, y, z], [x + 1, y, z], [x + 1, y, -z], [x, y, -z]], rgb, 1);
+    if (!at(x, y + 1)) quad([[x, y + 1, -z], [x + 1, y + 1, -z], [x + 1, y + 1, z], [x, y + 1, z]], rgb, 0.5);
+    if (!at(x - 1, y)) quad([[x, y + 1, -z], [x, y + 1, z], [x, y, z], [x, y, -z]], rgb, 0.7);
+    if (!at(x + 1, y)) quad([[x + 1, y + 1, z], [x + 1, y + 1, -z], [x + 1, y, -z], [x + 1, y, z]], rgb, 0.7);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(color, 3));
+  g.setIndex(index);
+  return g;
+}
+
+/** A turtle and whatever it has equipped, facing south and centred on the block's vertical axis. */
+export function buildTurtle(world, b, material, flatMaterial) {
+  const group = new THREE.Group(), light = world.light(b.x, b.y, b.z);
+  const mesh = (...boxes) => {
+    const m = new MeshBuilder();
+    for (const { from, to, tex } of boxes) m.box({ min: from, max: to, tex: Object.fromEntries(Object.keys(FACES).map(n => [n, tex[n] ?? tex.side])) }, [-0.5, 0, -0.5], name => tint(...light, FACES[name].shade));
+    return new THREE.Mesh(m.geometry(), material);
+  };
+  group.add(mesh(
+    { from: [2, 2, 3], to: [14, 14, 14], tex: { side: "turtle_side", up: "turtle_top", down: "turtle_top", south: "turtle_front" } },
+    { from: [4, 4, 1], to: [12, 12, 3], tex: { side: "turtle_back" } },
+  ));
+  const tools = new THREE.Group(); // Swings about the middle of the turtle
+  tools.position.y = 0.5;
+  for (const [side, x] of [["left", 1], ["right", -1]]) {
+    if (b[side] === "minecraft:crafting_table") {
+      const [from, to] = x > 0 ? [[14, 3, 4], [15.5, 13, 13]] : [[0.5, 3, 4], [2, 13, 13]];
+      group.add(mesh({ from, to, tex: { side: "craft_side", west: "craft_top", east: "craft_top" } }));
+    } else if (b[side]) {
+      const tool = new THREE.Mesh(spriteGeometry(ITEMS[b[side]].sprite), flatMaterial);
+      tool.rotation.y = -Math.PI / 2;
+      tool.scale.setScalar(0.85);
+      tool.position.set(x * 0.43, 0.02, 0.2);
+      tools.add(tool);
+    }
+  }
+  group.add(tools);
+  return { group, tools };
+}
+
+export const TURN = { south: 0, east: Math.PI / 2, north: Math.PI, west: -Math.PI / 2 };
 
 /** A chest whose lid is a separate, hinged mesh. */
 export function buildChest(world, b, material) {

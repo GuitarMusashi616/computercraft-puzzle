@@ -1,9 +1,18 @@
 import { BLOCKS, DIRS, OPPOSITE, CLOCKWISE } from "./blocks.js";
 
 const key = (x, y, z) => `${x},${y},${z}`;
+const SIDES = ["top", "bottom", "left", "right", "front", "back"];
+const FLAT = ["north", "south", "west", "east"];
+const isComputer = b => b?.type === "computer" || b?.type === "turtle";
+const lightOf = b => b.type === "redstone_lamp" ? b.lit ? 15 : 0 : b.type === "redstone_torch" ? b.lit ? 7 : 0 : BLOCKS[b.type].light ?? 0;
+/** Solid blocks carry a signal through to the far side. */
+const conducts = b => !!BLOCKS[b.type].solid && !isComputer(b);
 
 export class World {
-  constructor() { this.blocks = new Map(); }
+  constructor() {
+    this.blocks = new Map();
+    this.items = []; // Dropped items, each { name, count, x, y, z }
+  }
 
   get(x, y, z) { return this.blocks.get(key(x, y, z)); }
   set(x, y, z, type, props = {}) {
@@ -21,6 +30,36 @@ export class World {
     this.set(x, y, z, type, { half: "bottom", facing, open: false });
     this.set(x, y + 1, z, type, { half: "top", facing, open: false });
   }
+  /** Move a block, keeping its identity. */
+  move(b, x, y, z) {
+    this.blocks.delete(key(b.x, b.y, b.z));
+    Object.assign(b, { x, y, z });
+    this.blocks.set(key(x, y, z), b);
+  }
+  /** Remove a block, along with anything that was resting on it. */
+  break(b) {
+    this.set(b.x, b.y, b.z);
+    const above = this.get(b.x, b.y + 1, b.z);
+    if (above && BLOCKS[above.type].flimsy) this.break(above);
+    for (const i of this.items.splice(0)) this.dropItem(i.name, i.count, i.x, i.y, i.z);
+  }
+  /** How far things can go before they are lost: a margin around the level as it was built. */
+  get bounds() {
+    if (!this._bounds) {
+      const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+      for (const b of this.blocks.values()) [b.x, b.y, b.z].forEach((v, i) => { min[i] = Math.min(min[i], v); max[i] = Math.max(max[i], v); });
+      this._bounds = { min: min.map(v => v - 5), max: max.map(v => v + 5) };
+    }
+    return this._bounds;
+  }
+  /** Let go of an item. It falls until it lands on something, or out of the world: then this returns undefined. */
+  dropItem(name, count, x, y, z) {
+    const open = b => !b || BLOCKS[b.type].flimsy, dropped = y;
+    while (open(this.get(x, y - 1, z))) if (--y < this.bounds.min[1]) return;
+    const item = { name, count, x, y, z, dropped };
+    this.items.push(item);
+    return item;
+  }
   find(type) { return [...this.blocks.values()].filter(b => b.type === type); }
   boxes(b) { return BLOCKS[b.type].boxes(b); }
 
@@ -33,8 +72,9 @@ export class World {
 
   // ---- Redstone ----
 
-  /** The world direction of a computer's side. Its left and right are as seen by someone facing the screen. */
-  static sideDirection(side, facing) {
+  /** The world direction of a computer's side. A computer's left and right are as seen by someone facing the screen; a turtle's are its own. */
+  static sideDirection(side, facing, turtle = false) {
+    if (turtle && (side === "left" || side === "right")) side = side === "left" ? "right" : "left";
     switch (side) {
       case "top": return "up";
       case "bottom": return "down";
@@ -45,29 +85,98 @@ export class World {
     }
   }
 
-  /** Is the block at this position receiving a signal? Computers power their neighbours, and, through solid blocks, the blocks beyond. */
-  isPowered(x, y, z, through = true) {
-    for (const [dir, [dx, dy, dz]] of Object.entries(DIRS)) {
-      const n = this.get(x + dx, y + dy, z + dz);
-      if (!n) continue;
-      if (n.type === "computer") {
-        for (const [side, level] of Object.entries(n.outputs ?? {}))
-          if (level > 0 && World.sideDirection(side, n.facing) === OPPOSITE[dir]) return true;
-      } else if (through && BLOCKS[n.type].solid && this.isPowered(n.x, n.y, n.z, false)) return true;
+  beside(b, dir) { const [dx, dy, dz] = DIRS[dir]; return this.get(b.x + dx, b.y + dy, b.z + dz); }
+
+  /** What a piece of dust joins up with: a list of { dir, dust }, where `dust` is missing for other components. */
+  dustLinks(b) {
+    const links = [], roof = this.beside(b, "up");
+    for (const dir of FLAT) {
+      const n = this.beside(b, dir), solid = !!n && !!BLOCKS[n.type].solid;
+      if (n?.type === "redstone_dust") links.push({ dir, dust: n });
+      else if (isComputer(n) || n?.type === "redstone_torch" || n?.type === "pressure_plate") links.push({ dir });
+      else if (solid) {
+        const up = this.beside(n, "up");
+        if (up?.type === "redstone_dust" && !(roof && BLOCKS[roof.type].solid)) links.push({ dir, dust: up });
+      } else {
+        const [dx, , dz] = DIRS[dir], down = this.get(b.x + dx, b.y - 1, b.z + dz);
+        if (down?.type === "redstone_dust") links.push({ dir, dust: down });
+      }
     }
-    return false;
+    return links;
   }
 
-  /** Move every door to where its redstone signal says it should be. Returns the doors that moved. */
+  /** The signal that block `n` itself sends in a direction. `strong` signals also travel through a solid block. */
+  emits(n, dir, strong, dust) {
+    switch (n.type) {
+      case "computer": case "turtle":
+        for (const side of SIDES) if (n.outputs?.[side] > 0 && World.sideDirection(side, n.facing, n.type === "turtle") === dir) return n.outputs[side];
+        return 0;
+      case "redstone_torch": return n.lit && (strong ? dir === "up" : dir !== OPPOSITE[n.facing ?? "up"]) ? 15 : 0;
+      case "pressure_plate": return n.pressed && (!strong || dir === "down") ? 15 : 0;
+      case "redstone_dust": return dust && (dir === "down" || n.arms?.includes(dir)) ? n.power ?? 0 : 0;
+      default: return 0;
+    }
+  }
+
+  /** The signal arriving at a position from the neighbour in one direction. `dust: false` ignores what dust sends, because dust never feeds dust through a block. */
+  signalFrom(x, y, z, dir, dust = true) {
+    const [dx, dy, dz] = DIRS[dir], n = this.get(x + dx, y + dy, z + dz);
+    if (!n) return 0;
+    let level = this.emits(n, OPPOSITE[dir], false, dust);
+    if (conducts(n)) for (const d of Object.keys(DIRS)) {
+      const source = this.beside(n, d);
+      if (source) level = Math.max(level, this.emits(source, OPPOSITE[d], true, dust));
+    }
+    return level;
+  }
+  /** The strongest signal arriving at a position, 0-15. */
+  signalAt(x, y, z, dust) { return Math.max(...Object.keys(DIRS).map(d => this.signalFrom(x, y, z, d, dust))); }
+
+  /** Let the dust and torches settle. */
+  settle() {
+    const dust = this.find("redstone_dust"), torches = this.find("redstone_torch");
+    const links = new Map(dust.map(b => [b, this.dustLinks(b)]));
+    for (const [b, l] of links) {
+      const dirs = [...new Set(l.map(x => x.dir))];
+      // Dust that joins only one thing carries on in a straight line. Dust on its own points every way.
+      b.arms = dirs.length === 0 ? [...FLAT] : dirs.length === 1 ? [dirs[0], OPPOSITE[dirs[0]]] : dirs;
+    }
+    for (const t of torches) t.lit ??= true;
+    // Every torch in a chain can need a turn. The limit only matters for loops, which never settle.
+    for (let turn = 0; turn <= torches.length + 1; turn++) {
+      for (const b of dust) b.power = this.signalAt(b.x, b.y, b.z, false);
+      // Each step along the dust costs one level, so work down from the strongest.
+      const queue = dust.filter(b => b.power > 1).sort((a, b) => b.power - a.power);
+      for (let i = 0; i < queue.length; i++) for (const { dust: n } of links.get(queue[i]))
+        if (n && n.power < queue[i].power - 1) { n.power = queue[i].power - 1; queue.push(n); }
+      let changed = false;
+      for (const t of torches) {
+        const lit = this.signalFrom(t.x, t.y, t.z, OPPOSITE[t.facing ?? "up"]) === 0;
+        if (lit !== t.lit) { t.lit = lit; changed = true; }
+      }
+      if (!changed) break;
+    }
+  }
+
+  /** Bring everything that runs on redstone up to date. Returns the doors and trapdoors that moved. */
   updateRedstone() {
+    for (const p of this.find("pressure_plate")) p.pressed = this.items.some(i => i.x === p.x && i.y === p.y && i.z === p.z);
+    this.settle();
     const moved = [];
     for (const type of ["iron_door", "wood_door"]) for (const b of this.find(type)) {
       if (b.half !== "bottom") continue;
-      const powered = this.isPowered(b.x, b.y, b.z) || this.isPowered(b.x, b.y + 1, b.z);
+      const powered = this.signalAt(b.x, b.y, b.z) > 0 || this.signalAt(b.x, b.y + 1, b.z) > 0;
       if (powered === !!b.powered) continue;
       b.powered = powered;
       if (this.setDoor(b, powered)) moved.push(b);
     }
+    for (const b of this.find("iron_trapdoor")) {
+      const open = this.signalAt(b.x, b.y, b.z) > 0;
+      if (open !== !!b.open) { b.open = open; moved.push(b); }
+    }
+    for (const b of this.find("redstone_lamp")) b.lit = this.signalAt(b.x, b.y, b.z) > 0;
+    for (const type of ["computer", "turtle"]) for (const b of this.find(type))
+      b.inputs = Object.fromEntries(SIDES.map(s => [s, this.signalFrom(b.x, b.y, b.z, World.sideDirection(s, b.facing, type === "turtle"))]));
     return moved;
   }
 
@@ -79,7 +188,7 @@ export class World {
     for (const b of this.blocks.values()) {
       if (BLOCKS[b.type].clickThrough) continue;
       const pos = [b.x, b.y, b.z];
-      for (const { min, max } of this.boxes(b)) {
+      for (const { min, max } of BLOCKS[b.type].hit?.(b) ?? this.boxes(b)) {
         let near = 0, far = Infinity;
         for (let a = 0; a < 3 && near <= far; a++) {
           const lo = pos[a] + min[a] / 16 - origin[a], hi = pos[a] + max[a] / 16 - origin[a];
@@ -117,9 +226,12 @@ export class World {
     const sky = [];
     for (let x = min[0]; x <= max[0]; x++) for (let z = min[2]; z <= max[2]; z++) for (let y = max[1]; y >= min[1] && !blocks(x, y, z); y--) sky.push([x, y, z, 15]);
     this.skyLight = flood(sky);
-    this.blockLight = flood([...this.blocks.values()].filter(b => BLOCKS[b.type].light).map(b => [b.x, b.y, b.z, BLOCKS[b.type].light]));
+    this.blockLight = flood([...this.blocks.values()].map(b => [b.x, b.y, b.z, lightOf(b)]).filter(s => s[3]));
     this.inside = inside;
   }
+
+  /** Changes whenever a block gives off more or less light. */
+  glow() { return [...this.blocks.values()].filter(lightOf).map(b => key(b.x, b.y, b.z)).join(); }
 
   /** [sky, block] light at a cell, each 0-15. */
   light(x, y, z) {
