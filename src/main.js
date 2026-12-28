@@ -6,6 +6,7 @@ import { runTurtle, turtleState } from "./game/turtle.js";
 import { tick } from "./game/sim.js";
 import { contents } from "./game/inventory.js";
 import { attachments, callPeripheral, listeners, nameDevices } from "./game/devices.js";
+import { progress, targetOf } from "./game/goals.js";
 import { play, muted, setMuted } from "./game/sound.js";
 import { ComputerClient } from "./computer/client.js";
 import { ComputerGui } from "./computer/gui.js";
@@ -24,9 +25,10 @@ import level12 from "./levels/level12.js";
 import level13 from "./levels/level13.js";
 import level14 from "./levels/level14.js";
 import level15 from "./levels/level15.js";
+import level16 from "./levels/level16.js";
 import sandbox from "./levels/sandbox.js";
 
-const LEVELS = [level1, level2, level3, level4, level5, level6, level7, level8, level9, level10, level11, level12, level13, level14, level15]; // Add new levels here.
+const LEVELS = [level1, level2, level3, level4, level5, level6, level7, level8, level9, level10, level11, level12, level13, level14, level15, level16]; // Add new levels here.
 
 const $ = id => document.getElementById(id);
 const touch = matchMedia("(pointer: coarse)").matches;
@@ -47,6 +49,7 @@ const frontier = () => { const i = LEVELS.findIndex(l => !done.includes(l.id)); 
 const locked = l => !creative && LEVELS.indexOf(l) > frontier();
 const visible = () => creative ? LEVELS : LEVELS.slice(0, frontier() + 2);
 
+let kept = new Set(), stepsShown; // Steps done for good, and the list as it is on the page
 let scene, level, world, computers = new Map(), hintsShown = 0, solved = false, stuck = false;
 
 const gui = new ComputerGui($("computer"), () => { $("view").focus({ preventScroll: true }); }, height => scene?.setCovered(height));
@@ -79,7 +82,34 @@ function load(next) {
   scene.load(level, world);
   for (const b of world.blocks.values()) if (b.running) computerAt(b).turnOn();
   setText($("title"), typeof level.id === "number" ? `Level ${level.id}: ${level.title}` : level.title, "#ffff55", "#3f3f15");
-  setText($("goal"), level.goal);
+  setText($("goal"), `Goal: ${level.goal}`, "#ffffff");
+  $("goal").hidden = !level.steps && level !== sandbox; // Then the goal is its own only step.
+  $("show-goal").hidden = level === sandbox;
+  kept = new Set();
+  showSteps();
+  pointAtGoal();
+}
+
+/** Tick off the steps that are done. */
+function showSteps() {
+  const steps = level === sandbox ? [] : progress(level, world, kept).map(s => level.steps ? s : { ...s, text: `Goal: ${s.text}` }), now = JSON.stringify(steps);
+  if (now === stepsShown) return;
+  stepsShown = now;
+  $("steps").replaceChildren(...steps.map(({ text, done }) => {
+    const li = document.createElement("li"), label = document.createElement("div"), state = document.createElement("span");
+    setText(label, text, done ? "#8fe06a" : "#e0e0e0");
+    state.className = "sr-only";
+    state.textContent = done ? "Done" : "To do";
+    li.className = done ? "done" : "";
+    li.append(label, state);
+    return li;
+  }));
+}
+
+function pointAtGoal(look) {
+  const at = level === sandbox ? null : targetOf(level, world, kept);
+  scene.point(at);
+  if (look && at) scene.lookAt(at);
 }
 
 // What is written to a disk stays there, like the files on a computer.
@@ -160,6 +190,7 @@ function worldChanged(blocksToo) {
     const attached = attachedTo(b), names = JSON.stringify([attached.peripherals, attached.mounts.map(m => [m.path, m.drive])]);
     if (c.on && names !== c.attachedNames) { c.attachedNames = names; c.setAttached(attached); }
   }
+  showSteps();
   if (moved.length) {
     play(moved[0].type === "wood_door" ? "wood" : "iron");
     const opened = moved.filter(d => d.open).length;
@@ -170,6 +201,7 @@ function worldChanged(blocksToo) {
 }
 
 function checkGoal() {
+  showSteps();
   if (solved) return;
   const here = world;
   if (level.goalMet?.(world)) {
@@ -285,7 +317,8 @@ function use(b) {
     case "chest":
       if (b.slots) { message(contents(b)); break; }
       if (solved) return;
-      solved = b.goal;
+      solved = b.opened = b.goal;
+      showSteps();
       play("chest");
       scene.openChest(b);
       if (b.goal) setTimeout(() => { if (solved) victory(); }, 1900);
@@ -382,7 +415,8 @@ function showSound() { setText($("sound"), muted ? "Sound: off" : "Sound: on"); 
 const click = (id, f) => $(id).addEventListener("click", () => { play("click"); f(); });
 click("levels", openMenu);
 click("victory-levels", openMenu);
-click("close-menu", () => { $("menu").hidden = true; });
+click("close-menu", () => { $("menu").hidden = true; pointAtGoal(); });
+click("show-goal", () => pointAtGoal(true));
 $("creative").checked = creative;
 $("creative").addEventListener("change", () => {
   creative = $("creative").checked;
@@ -399,7 +433,7 @@ click("stay", () => { $("victory").hidden = true; });
 click("next", () => { const next = LEVELS[LEVELS.indexOf(level) + 1]; if (next) load(next); });
 click("close-computer", () => gui.close());
 $("sound").addEventListener("click", () => { setMuted(!muted); showSound(); play("click"); });
-addEventListener("keydown", e => { if (e.key === "Escape") { $("hints").hidden = true; $("victory").hidden = true; $("menu").hidden = true; } });
+addEventListener("keydown", e => { if (e.key === "Escape") { $("hints").hidden = true; $("victory").hidden = true; if (!$("menu").hidden) { $("menu").hidden = true; pointAtGoal(); } } });
 addEventListener("pagehide", () => { for (const c of computers.values()) c.saveNow(); });
 
 const diamond = tileCanvas("diamond");

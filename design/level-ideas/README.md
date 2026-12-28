@@ -1,6 +1,6 @@
-# Level ideas · 06 to 15
+# Level ideas · 06 to 16
 
-Ten levels that follow on from the first five. All of them are now in the game: see `src/levels/`. Where a level differs from its brief, the brief says so under **As built**. The first five each introduce one ComputerCraft mechanic. The last five combine those with Minecraft mechanics the game never explains, in the spirit of skyblock: few items, no spares, and a solution that depends on knowing how the world really works.
+Eleven levels that follow on from the first five. All of them are now in the game: see `src/levels/`. Where a level differs from its brief, the brief says so under **As built**. The first five each introduce one ComputerCraft mechanic. The last six combine those with Minecraft mechanics the game never explains, in the spirit of skyblock: few items, no spares, and a solution that depends on knowing how the world really works.
 
 | Level | Introduces | Minecraft knowledge it tests |
 |---|---|---|
@@ -17,6 +17,7 @@ Ten levels that follow on from the first five. All of them are now in the game: 
 | [13 · Old Habits](13-old-habits.md) | Two redstone outputs and timing | Quasi-connectivity |
 | [14 · Sandfall](14-sandfall.md) | 08 with redstone output | Falling sand breaks on a torch |
 | [15 · The Other Door](15-the-other-door.md) | 10 at full scale | Casting a Nether portal without a pickaxe |
+| [16 · Skyblock](16-skyblock.md) | 05, 06 and 10 | A cobblestone generator, and the sides of a furnace |
 
 ## Rules the ideas follow
 

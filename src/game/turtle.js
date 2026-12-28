@@ -1,7 +1,7 @@
 // What turtles do in the world. The turtle's Lua program runs in its computer; each command it gives ends up here.
 import { BLOCKS, DIRS, OPPOSITE, CLOCKWISE, blockName, blockDrop } from "./blocks.js";
 import { ITEMS, stackSize, findRecipe } from "./items.js";
-import { insert, remove } from "./inventory.js";
+import { insert, remove, faceSlots, slotsOf } from "./inventory.js";
 import { isWet, isSource, useBucket, lightPortal } from "./sim.js";
 
 const TICK = 50;
@@ -95,6 +95,8 @@ export function runTurtle(world, t, name, args) {
       if (b.unbreakable) return fail("Cannot break unbreakable block");
       const drop = blockDrop(b);
       world.break(b);
+      // A furnace gives up what is inside it too.
+      if (b.type === "furnace") for (const s of b.slots) if (s) { const rest = store(t, s.name, s.count); if (rest) world.dropItem(s.name, rest, b.x, b.y, b.z); }
       if (drop) { const rest = store(t, drop, 1); if (rest) world.dropItem(drop, rest, b.x, b.y, b.z); }
       return ok(8 * TICK, "dig");
     }
@@ -137,7 +139,7 @@ export function runTurtle(world, t, name, args) {
       }
       if (there && there.type !== "grass_tuft" && there.type !== "lava" && !(wet && there.type !== "kelp")) return fail("Cannot place block here");
       if (!ITEMS[item.name].places) return fail("Cannot place item here");
-      world.set(...pos, ITEMS[item.name].places);
+      world.set(...pos, ITEMS[item.name].places, item.name === "minecraft:furnace" ? { facing: OPPOSITE[t.facing], slots: slotsOf("furnace"), burn: 0, cook: 0 } : {});
       take(t, t.selected, 1);
       return ok(8 * TICK, "place");
     }
@@ -155,7 +157,7 @@ export function runTurtle(world, t, name, args) {
       const count = Math.min(args[1], item.count), there = world.get(...pos);
       if (count === 0) return ok(TICK);
       if (there?.slots && there.type !== "turtle") {
-        const n = insert(there, item.name, count);
+        const n = there.type === "furnace" ? insert(there, item.name, count, faceSlots(there, dirOf(args[0]))[0]) : insert(there, item.name, count);
         if (!n) return fail("No space for items");
         take(t, t.selected, n);
         return ok(6 * TICK, "drop");
@@ -169,8 +171,8 @@ export function runTurtle(world, t, name, args) {
     case "suck": {
       const pos = at(dirOf(args[0])), box = world.get(...pos);
       if (box?.slots && box.type !== "turtle") {
-        const i = box.slots.findIndex(Boolean);
-        if (i < 0) return fail("No items to take");
+        const i = faceSlots(box, dirOf(args[0])).find(i => box.slots[i]);
+        if (i === undefined) return fail("No items to take");
         const { name: found, count } = box.slots[i], n = Math.min(args[1], count), moved = n - store(t, found, n);
         if (n > 0 && !moved) return fail("No space for items");
         if (moved) remove(box, i, moved);

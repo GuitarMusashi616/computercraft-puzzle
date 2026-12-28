@@ -1,9 +1,14 @@
+import { openChest } from "../game/goals.js";
 import { turtleProps } from "../game/turtle.js";
 
 export default {
   id: 4,
   title: "Special Delivery",
   goal: "Open the chest under the iron trapdoor",
+  steps: [
+    { text: "Open the iron trapdoor", done: w => w.find("iron_trapdoor")[0].open, target: w => w.find("iron_trapdoor")[0] },
+    openChest,
+  ],
   won: "The turtle made its first delivery.",
   hints: [
     "Iron trapdoors can't be opened by hand. The pressure plate opens this one, once something lands on it.",

@@ -152,7 +152,7 @@ const NAMES = {
   planks: ["oak_planks", "oak_planks"], log: ["oak_log", "oak_log"], leaves: ["oak_leaves"], books: ["bookshelf"], path: ["dirt_path", "dirt"],
   crafting_table: ["crafting_table", "crafting_table"], stone_bricks: ["stone_bricks", "stone_bricks"], smooth_stone: ["smooth_stone", "smooth_stone"],
   diamond_ore: ["diamond_ore", "diamond"], grass_tuft: ["short_grass"], redstone_dust: ["redstone_wire", "redstone"], pressure_plate: ["oak_pressure_plate"],
-  sand: ["sand", "sand"], soul_sand: ["soul_sand", "soul_sand"], obsidian: ["obsidian", "obsidian"], kelp: ["kelp_plant", "kelp"], torch: ["torch", "torch"],
+  sand: ["sand", "sand"], soul_sand: ["soul_sand", "soul_sand"], obsidian: ["obsidian", "obsidian"], furnace: ["furnace", "furnace"], kelp: ["kelp_plant", "kelp"], torch: ["torch", "torch"],
   piston: ["sticky_piston"], redstone_torch: ["redstone_torch"],
   planks_stairs: ["oak_stairs"], planks_slab: ["oak_slab"], wood_door: ["oak_door"], bed: ["red_bed"],
 };

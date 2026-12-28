@@ -15,7 +15,15 @@ body { background: linear-gradient(#6f9fee, #a9c9f7 55%, #d6e6fb); font: 16px/1.
 #view.dragging { cursor: grabbing !important; }
 
 header { position: fixed; top: 16px; left: 16px; right: 200px; pointer-events: none; }
-header p { margin-top: 6px; }
+#goal-panel { width: fit-content; max-width: 420px; margin-top: 10px; padding: 10px 12px; background: #101820b0; border: 2px solid #000; }
+#goal .px { margin-bottom: 4px; }
+#steps { list-style: none; margin-top: 8px; padding: 0; }
+#steps:empty { display: none; }
+#steps li { display: flex; gap: 8px; margin-top: 6px; line-height: 0; }
+#steps li::before { content: ""; flex: none; width: 16px; height: 16px; border: 2px solid #000; background: #2d2d2d; box-shadow: inset 2px 2px #1a1a1a, inset -2px -2px #565656; }
+#steps li.done::before { background: #5fce3a; box-shadow: inset 0 0 0 2px #2d2d2d; }
+#steps li .px { margin-bottom: 2px; }
+#show-goal { min-height: 32px; margin-top: 8px; padding: 4px 10px; pointer-events: auto; }
 nav { position: fixed; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 6px; width: 150px; }
 
 button { min-height: 40px; padding: 6px 12px; border: 2px solid #000; background: #6f6f6f; box-shadow: inset 2px 2px #ababab, inset -2px -4px #565656; cursor: pointer; line-height: 0; }
@@ -75,6 +83,8 @@ body:has(#computer.docked:not([hidden])) #controls { visibility: hidden; }
 
 @media (max-width: 640px) {
   header { right: 124px; }
+  #goal-panel { padding: 8px; }
+  #goal-panel .px { --s: 1.5px; }
   nav { width: 104px; }
   nav button { padding: 4px; }
   nav .px { --s: 1.5px; }
@@ -102,6 +112,11 @@ body:not(.touch) .keys button:not(#close-computer) { display: none; }
 @media (max-height: 480px) {
   nav { flex-direction: row; width: auto; }
   header { right: 420px; }
+  /* Only the next step, to leave room for the level. A turtle's screen needs all of it. */
+  #goal-panel { max-width: 250px; padding: 8px; }
+  #goal-panel .px { --s: 1.5px; }
+  #steps li.done, #steps li:not(.done) ~ li { display: none; }
+  body:has(#computer.docked:not([hidden])) #goal-panel { display: none; }
   #hints { top: 62px; max-height: calc(100dvh - 74px); }
   #victory { gap: 8px; }
   #victory h2 { --s: 3px; }

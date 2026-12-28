@@ -1,4 +1,4 @@
-// Levels 6 to 15, each played by real programs: the answer it is meant to have, and the ways to get it wrong.
+// Levels 6 to 16, each played by real programs: the answer it is meant to have, and the ways to get it wrong.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { World } from "../src/game/world.js";
@@ -16,8 +16,10 @@ import level12 from "../src/levels/level12.js";
 import level13 from "../src/levels/level13.js";
 import level14 from "../src/levels/level14.js";
 import level15, { FRAME } from "../src/levels/level15.js";
+import level16 from "../src/levels/level16.js";
+import { progress, targetOf } from "../src/game/goals.js";
 
-const LEVELS = [level6, level7, level8, level9, level10, level11, level12, level13, level14, level15];
+const LEVELS = [level6, level7, level8, level9, level10, level11, level12, level13, level14, level15, level16];
 const SIDES = ["top", "bottom", "left", "right", "front", "back"];
 const doorsOpen = w => w.find("iron_door").every(d => d.open);
 const ticks = (w, n) => { for (let i = 0; i < n; i++) { tick(w); w.updateRedstone(); } };
@@ -42,7 +44,7 @@ function visible(w, level, b) {
   return hits;
 }
 
-test("levels 6 to 15 are described, start unsolved, and stay as they are until someone acts", () => {
+test("levels 6 to 16 are described, start unsolved, and stay as they are until someone acts", () => {
   LEVELS.forEach((l, i) => {
     assert.equal(l.id, i + 6);
     for (const text of [l.title, l.goal, l.won, ...l.hints]) assert.ok(text);
@@ -281,6 +283,73 @@ test("level 15: without water, lava is only lava", () => {
   t.slots[0] = { name: "minecraft:lava_bucket", count: 1 };
   assert.equal(runTurtle(w, t, "place", ["front"]).result[0], true);
   assert.equal(w.get(-1, 1, 0).type, "lava");
+});
+
+// ---- 16 ----
+// Water goes in first: lava that gets to the hole ahead of it can plug the hole with cobblestone.
+const TIDY = keep => ` for i = 1, 16 do local d = turtle.getItemDetail(i) if d and d.name ~= "minecraft:${keep}" then turtle.select(i) turtle.drop() end end for i = 2, 16 do turtle.select(i) if turtle.getItemCount() > 0 then turtle.transferTo(1) end end turtle.select(1) `;
+const go = (n, how = "forward") => ` for i = 1, ${n} do while not turtle.${how}() do turtle.dig() end end `;
+const CHOP = "turtle.dig() turtle.craft() turtle.refuel() turtle.forward() for i = 1, 3 do turtle.digUp() turtle.up() end turtle.digUp() turtle.craft() turtle.refuel(13)" + go(3, "down") + "turtle.back() turtle.turnRight() turtle.drop() turtle.suck() turtle.suck() ";
+const GENERATOR = "turtle.turnRight() turtle.turnRight()" + go(4) + "turtle.turnLeft()" + go(2) + "turtle.select(3) turtle.digDown() turtle.forward() turtle.digDown() turtle.down() turtle.digDown() turtle.up() turtle.forward() turtle.digDown() turtle.forward() turtle.digDown() " + go(3, "back") + "turtle.select(1) turtle.placeDown()" + go(3) + "turtle.select(2) turtle.placeDown() turtle.back() "
+  + "turtle.select(5) local n = 0 while n < 12 do if turtle.digDown() then n = n + 1 end sleep(0.2) end" + go(4, "back") + "turtle.turnLeft()" + go(4);
+const FURNACE = TIDY("cobblestone") + "for _, i in ipairs { 2, 3, 5, 7, 9, 10, 11 } do turtle.transferTo(i, 1) end print(turtle.craft(1)) turtle.turnLeft() turtle.select(2) print(turtle.place()) turtle.up() turtle.forward() turtle.select(1) print(turtle.dropDown()) turtle.back() turtle.down() ";
+const SMELT = 'turtle.turnRight() while turtle.getItemDetail().name ~= "minecraft:oak_planks" do if turtle.getItemCount(1) > 0 then turtle.select(turtle.getSelectedSlot() % 16 + 1) end turtle.suck() end turtle.turnLeft() print(turtle.drop()) sleep(41) turtle.dig() turtle.turnRight()';
+const BRICKS = TIDY("stone") + "for _, i in ipairs { 2, 5, 6 } do turtle.transferTo(i, 1) end print(turtle.craft())";
+const SHIP = "turtle.turnRight() turtle.turnRight()" + go(1) + "turtle.turnLeft()" + go(13) + "print(turtle.drop())";
+
+test("level 16: from a tree and two buckets to stone bricks", async () => {
+  const g = await play(level16), kept = new Set(), steps = () => progress(level16, g.w, kept).map(s => s.done);
+  const run = async (code, want) => { const out = await g.run(code, 60000); assert.deepEqual(steps(), want, out + JSON.stringify(g.turtle.slots)); assert.equal(g.stuck(), false); return out; };
+  try {
+    assert.deepEqual(steps(), [false, false, false, false]);
+    await run(CHOP, [false, false, false, false]);
+    await run(GENERATOR, [true, false, false, false]);
+    assert.ok(g.w.find("lava").some(isSource), "the lava is still there");
+    await run(FURNACE, [true, true, false, false]);
+    await run(SMELT.replace("turtle.getItemDetail().name", '(turtle.getItemDetail() or {}).name'), [true, true, true, false]);
+    await run(BRICKS, [true, true, true, false]);
+    await run(SHIP, [true, true, true, true]);
+    assert.equal(g.won(), true);
+    assert.ok(g.turtle.fuel > 0, "the tree is enough");
+  } finally { g.stop(); }
+});
+
+test("level 16: spending the lava too soon, or running dry", async () => {
+  const burnt = await solve(level16, "turtle.turnRight() turtle.suck() turtle.suck() turtle.select(2) print(turtle.refuel())");
+  assert.deepEqual(burnt.result, STUCK, "no more stone can be made");
+  assert.deepEqual((await solve(level16, "turtle.dig() print(turtle.refuel()) turtle.forward() for i = 1, 3 do turtle.digUp() turtle.up() end")).result, NOT_YET, "the crafting table and the tree are left");
+  const w = make(level16), t = w.find("turtle")[0];
+  t.right = null; w.move(t, 3, 5, 3);
+  assert.equal(level16.stuck(w), true);
+  t.fuel = 1;
+  assert.equal(level16.stuck(w), false);
+});
+
+test("a turtle works each side of a furnace, and gets back what is inside", () => {
+  const w = floor(), t = w.set(0, 3, 0, "turtle", turtleProps({ facing: "east", fuel: 9, left: "minecraft:diamond_pickaxe", slots: { 1: ["minecraft:cobblestone", 2], 2: ["minecraft:oak_planks", 1], 3: ["minecraft:furnace", 1] } }));
+  const act = (name, ...args) => runTurtle(w, t, name, args).result[0];
+  t.selected = 3; assert.ok(act("place", "down"));
+  const f = w.find("furnace")[0];
+  t.selected = 1; assert.ok(act("drop", "down", 64));
+  t.selected = 2; assert.equal(act("drop", "down", 64), false, "planks don't go in with the cobblestone");
+  w.move(t, -1, 2, 0); assert.ok(act("drop", "front", 64));
+  assert.deepEqual(f.slots.map(s => s?.name), ["minecraft:cobblestone", "minecraft:oak_planks", undefined]);
+  ticks(w, 201);
+  assert.equal(act("suck", "front", 64), false, "the fuel is burning, and the result is not at the side");
+  w.set(0, 1, 0); w.move(t, 0, 1, 0);
+  assert.ok(act("suck", "up", 64));
+  assert.equal(t.slots[1].name, "minecraft:stone");
+  assert.ok(act("dig", "up"));
+  assert.deepEqual(t.slots.filter(Boolean).map(s => s.name).sort(), ["minecraft:cobblestone", "minecraft:furnace", "minecraft:stone"]);
+});
+
+test("every level says what to do, points at something, and starts with its last step undone", async () => {
+  for (let i = 1; i <= 16; i++) {
+    const l = (await import(`../src/levels/level${i}.js`)).default, w = make(l), steps = progress(l, w, new Set()), at = targetOf(l, w, new Set());
+    assert.ok(steps.length && steps.every(s => s.text && !s.done), `${l.title}: ${JSON.stringify(steps)}`);
+    assert.ok([at?.x, at?.y, at?.z].every(Number.isFinite), `${l.title}: a target`);
+    for (const c of w.find("chest").filter(c => c.goal)) { c.opened = true; assert.equal(progress(l, w, new Set()).at(-1).done, true, l.title); }
+  }
 });
 
 // ---- The world's own rules ----

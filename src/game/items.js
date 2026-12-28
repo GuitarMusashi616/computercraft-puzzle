@@ -17,6 +17,7 @@ export const ITEMS = {
   "minecraft:stone_bricks": { title: "Stone Bricks", cube: ["stone_bricks", "stone_bricks"], places: "stone_bricks" },
   "minecraft:smooth_stone": { title: "Smooth Stone", cube: ["smooth_stone", "smooth_stone"], places: "smooth_stone" },
   "minecraft:stone": { title: "Stone", cube: ["stone", "stone"], places: "stone", smelts: "minecraft:smooth_stone" },
+  "minecraft:furnace": { title: "Furnace", cube: ["furnace_top", "furnace_front"], places: "furnace" },
   "minecraft:obsidian": { title: "Obsidian", cube: ["obsidian", "obsidian"], places: "obsidian" },
   "minecraft:sand": { title: "Sand", cube: ["sand", "sand"], places: "sand" },
   "minecraft:soul_sand": { title: "Soul Sand", cube: ["soul_sand", "soul_sand"], places: "soul_sand" },
@@ -40,12 +41,14 @@ export const ITEMS = {
 };
 export const stackSize = name => ITEMS[name].stack ?? 64;
 
-const LOG = "minecraft:oak_log", PLANK = "minecraft:oak_planks";
+const LOG = "minecraft:oak_log", PLANK = "minecraft:oak_planks", COBBLE = "minecraft:cobblestone", STONE = "minecraft:stone";
 // Shapes with the empty rows and columns trimmed off.
 const RECIPES = [
   { shape: [[LOG]], gives: PLANK, count: 4 },
   { shape: [[PLANK, PLANK], [PLANK, PLANK]], gives: "minecraft:crafting_table", count: 1 },
   { shape: [[PLANK], [PLANK]], gives: "minecraft:stick", count: 4 },
+  { shape: [[COBBLE, COBBLE, COBBLE], [COBBLE, undefined, COBBLE], [COBBLE, COBBLE, COBBLE]], gives: "minecraft:furnace", count: 1 },
+  { shape: [[STONE, STONE], [STONE, STONE]], gives: "minecraft:stone_bricks", count: 4 },
 ];
 
 /** Find the recipe for a 3x3 grid of item names (or undefined for empty). */

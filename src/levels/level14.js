@@ -1,3 +1,4 @@
+import { pressPlate, openChest } from "../game/goals.js";
 import { countItem } from "../game/inventory.js";
 import { BLOCKS } from "../game/blocks.js";
 import { turtleProps } from "../game/turtle.js";
@@ -9,7 +10,8 @@ const PLUG = 5, SAND = 10, LEDGE = 16;
 export default {
   id: 14,
   title: "Sandfall",
-  goal: "Get the turtle up the shaft, and its apple onto the plate at the top",
+  goal: "Get the turtle's apple onto the plate at the top of the shaft, then open the chest",
+  steps: [pressPlate("Drop the apple on the plate"), openChest],
   won: "Ten blocks of sand, one torch.",
   hints: [
     'The turtle takes orders by radio, as before: the computer has "turtle.txt" to remind you. The back of the computer works the piston.',

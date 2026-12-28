@@ -239,6 +239,7 @@ const PAINTERS = {
   boat: t => t.rect(1, 7, 14, 1, "#d0ac70").rect(1, 8, 14, 2, "#a5834c").rect(2, 10, 12, 2, "#94733f").rect(4, 12, 8, 1, "#6a5029").rect(3, 6, 10, 1, "#4c3a22"),
   saddle: t => t.art(["..bbbbbb..", ".bllllllb.", "bllllllllb", "blbbbbbblb", "bb......bb", ".g......g.", ".g......g."], { b: "#6b3a16", l: "#b9672c", g: "#c8c8c8" }, 3, 4),
   minecart: t => t.rect(2, 5, 12, 7, "#6a6a6a").bevel(2, 5, 12, 7, "#a8a8a8", "#4a4a4a").rect(4, 6, 8, 2, "#2e2e2e").rect(4, 12, 2, 2, "#3a3a3a").rect(10, 12, 2, 2, "#3a3a3a"),
+  arrow: t => t.art(["....dddd....", "....dlyd....", "....dlyd....", "....dlyd....", "....dlyd....", ".ddddlydddd.", ".dlllyyyyod.", "..dlyyyyod..", "...dlyyod...", "....dyod....", ".....dd....."], { d: "#4a3200", l: "#fff3a0", y: "#ffd83a", o: "#e0a010" }, 2, 5),
 };
 
 export const NAMES = Object.keys(PAINTERS);

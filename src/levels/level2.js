@@ -1,7 +1,10 @@
+import { openDoor, openChest } from "../game/goals.js";
+
 export default {
   id: 2,
   title: "Crossed Wires",
   goal: "Unlock the vault and open the chest",
+  steps: [openDoor("Open the vault door"), openChest],
   won: "Every wire where it should be.",
   hints: [
     "The computer turns some of its sides on when it starts. Click the wires to see which ones carry a signal.",

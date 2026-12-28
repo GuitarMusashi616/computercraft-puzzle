@@ -16,6 +16,7 @@ turtle.getItemDetail( [slot] )
 turtle.drop( [count] ) *
 turtle.suck( [count] ) *
 turtle.place() *
+drop() and suck() work on chests too, and on furnaces: from above for what is to be smelted, from the side for fuel, and from below for the result.
 place() also empties and fills buckets, and uses things like bone meal on what is in front.
 
 Fuel:

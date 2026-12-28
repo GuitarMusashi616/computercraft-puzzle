@@ -4,10 +4,13 @@ import { island, plants, put } from "./parts.js";
 
 const RAW = "minecraft:raw_iron", IRON = "minecraft:iron_ingot", PLANKS = "minecraft:oak_planks";
 
+const ingots = w => w.find("chest").find(b => b.display)?.slots.reduce((n, s) => n + (s?.name === IRON ? s.count : 0), 0) ?? 0;
+
 export default {
   id: 6,
   title: "Remote Hands",
   goal: "Get three iron ingots into the right-hand chest",
+  steps: [{ text: "Iron ingots in the right-hand chest", count: w => ingots(w), of: 3, target: w => w.find("chest").find(b => b.display) }],
   won: "Two planks, three ingots, no hands.",
   hints: [
     'The computer can\'t walk in there, but a cable joins it to everything in the room. Type "peripherals".',
@@ -19,7 +22,7 @@ export default {
     'Half a minute later: peripheral.call("minecraft:furnace_0", "pushItems", "minecraft:chest_1", 3)',
   ],
   camera: { target: [0.5, 1.5, 0], yaw: 16, pitch: 22, distance: 17 },
-  goalMet: w => (w.find("chest").find(b => b.display)?.slots.reduce((n, s) => n + (s?.name === IRON ? s.count : 0), 0) ?? 0) >= 3,
+  goalMet: w => ingots(w) >= 3,
   stuckText: "There isn't enough fuel left for the rest of the iron. Press Reset to try again.",
   stuck: w => {
     const [f] = w.find("furnace"), raw = countItem(w, RAW), { done, fire } = cooking(f);

@@ -1,7 +1,7 @@
 // Draws a level, and turns drags into orbiting and clicks into blocks.
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { atlasCanvas } from "./textures.js";
+import { atlasCanvas, tileCanvas } from "./textures.js";
 import { buildWorld, buildWater, buildChest, buildTurtle, buildItem, buildOutline, spriteGeometry, TURN } from "./mesh.js";
 
 THREE.ColorManagement.enabled = false; // Light the textures directly, as Minecraft does.
@@ -25,6 +25,15 @@ export class Scene {
     this.flatMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
     this.outline = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55 }));
     this.addClouds();
+    // Points at what the level is about. Always the same size, and never hidden behind anything.
+    const arrow = new THREE.CanvasTexture(tileCanvas("arrow"));
+    arrow.magFilter = arrow.minFilter = THREE.NearestFilter;
+    this.marker = new THREE.Sprite(new THREE.SpriteMaterial({ map: arrow, depthTest: false, sizeAttenuation: false }));
+    this.marker.center.set(0.5, 0);
+    this.marker.scale.setScalar(0.075);
+    this.marker.renderOrder = 10;
+    this.marker.visible = false;
+    this.scene.add(this.marker);
 
     const c = this.controls = new OrbitControls(this.camera, canvas);
     // Mouse: right-drag to orbit, leaving the left button for using things. Touch: one finger orbits, two zoom.
@@ -141,6 +150,17 @@ export class Scene {
     }
   }
 
+  /** Point at a place for a while, or at nothing. */
+  point(at, seconds = 10) { this.pointing = at ? { at, left: seconds } : null; }
+
+  /** Bring a place into view, if it is not in view already. The top of the page is under the goal panel. */
+  lookAt({ x, y, z }) {
+    const v = new THREE.Vector3(x + 0.5, y + 1, z + 0.5).project(this.camera);
+    if (Math.abs(v.x) < 0.85 && v.y > -0.8 && v.y < 0.45 && v.z < 1) return;
+    this.followed = undefined;
+    this.resetCamera();
+  }
+
   /** Rebuild the blocks that change: doors, computers and redstone. */
   refresh() {
     this.dynamic.geometry.dispose();
@@ -214,7 +234,7 @@ export class Scene {
     this.covered = 0;
     this.outline = new THREE.Group();
     this.load(level, world);
-    this.clouds.visible = false;
+    this.clouds.visible = this.marker.visible = false;
     for (const t of this.turtles) { t.group.position.set(t.x + 0.5, t.y, t.z + 0.5); t.group.rotation.y = t.yaw; }
     this.camera.aspect = width / height;
     // Its own shape decides how far back to stand, not the page's.
@@ -303,6 +323,13 @@ export class Scene {
       for (const a of ["x", "z"]) d[a] = still ? d.item[a] : d[a] + Math.sign(d.item[a] - d[a]) * Math.min(Math.abs(d.item[a] - d[a]), dt * 7);
       d.mesh.position.set(d.x + 0.5, d.y + 0.32 + (still ? 0 : Math.sin(d.age * 2.4) * 0.05), d.z + 0.5);
       d.mesh.rotation.y = still ? 0.5 : d.age * 1.1;
+    }
+
+    if (this.pointing && (this.pointing.left -= dt) <= 0) this.pointing = null;
+    this.marker.visible = !!this.pointing;
+    if (this.pointing) {
+      const { x, y, z } = this.pointing.at;
+      this.marker.position.set(x + 0.5, y + 1.15 + (still ? 0 : Math.abs(Math.sin(this.pointing.left * 3)) * 0.35), z + 0.5);
     }
 
     const hovered = this.pointer && !this.dragging ? this.pick(this.pointer.x, this.pointer.y) : undefined;

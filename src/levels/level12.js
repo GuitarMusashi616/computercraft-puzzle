@@ -8,6 +8,7 @@ export default {
   id: 12,
   title: "Nothing Wet Here",
   goal: "Turn the lava in the volcano to obsidian",
+  target: w => w.get(...VENT),
   won: "Every drop counts.",
   hints: [
     "Water would do it, and the dispenser is pointing at the right spot. It pours out a bucket when it gets a redstone signal. But there is no water.",

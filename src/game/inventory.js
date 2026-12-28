@@ -12,6 +12,9 @@ function accepts(b, i, name) {
   return i === 0 || i === 1 && (!!ITEMS[name].burns || name === "minecraft:bucket");
 }
 
+/** The slots a turtle can use, counted from 0, when the container is `dir` of it. A furnace has a different one for each side: what it smelts at the top, fuel at the sides, and the result underneath. */
+export const faceSlots = (b, dir) => b.type !== "furnace" ? b.slots.map((_, i) => i) : dir === "down" ? [0] : dir === "up" ? [2] : [1];
+
 /** Put items in, filling up matching stacks along the way. `only` limits it to one slot, counted from 0. Returns how many went in. */
 export function insert(b, name, count, only) {
   const order = only === undefined ? b.slots.map((_, i) => i) : [only];

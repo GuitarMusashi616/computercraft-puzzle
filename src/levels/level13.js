@@ -1,9 +1,11 @@
+import { openDoor, openChest } from "../game/goals.js";
 import { island, plants, put, vault } from "./parts.js";
 
 export default {
   id: 13,
   title: "Old Habits",
   goal: "Get both doors open at once, then open the chest",
+  steps: [openDoor("Have both doors open at once"), openChest],
   won: "It isn't a bug. It's quasi-connectivity.",
   hints: [
     "The wire from the top of the computer closes the first door. It also runs over a piston, which can push a block of redstone against the second door.",

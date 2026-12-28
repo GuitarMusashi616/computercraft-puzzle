@@ -8,6 +8,7 @@ export default {
   id: 5,
   title: "Running on Empty",
   goal: "Mine the diamond ore",
+  target: w => w.find("diamond_ore")[0],
   won: "Four planks, one crafting table, twenty moves, one diamond.",
   hints: [
     "The turtle is out of fuel, but digging doesn't use any. turtle.refuel() burns the item in the selected slot.",

@@ -12,6 +12,10 @@ export default {
   id: 15,
   title: "The Other Door",
   goal: "Build a Nether portal between the pillars, and light it",
+  steps: [
+    { text: "Obsidian in the frame", count: w => FRAME.filter(([x, y]) => w.get(x, y, 0)?.type === "obsidian").length, of: FRAME.length, target: () => ({ x: -0.5, y: 5, z: 0 }) },
+    { text: "Light the portal", done: w => w.find("nether_portal").length > 0, target: () => ({ x: -0.5, y: 5, z: 0 }) },
+  ],
   won: "You came for a chest in a house. Look at you now.",
   hints: [
     "A portal is a frame of obsidian around a space two wide and three high. This turtle can't mine obsidian, so it has to be made on the spot.",

@@ -1,3 +1,4 @@
+import { pressPlate, openChest } from "../game/goals.js";
 import { countItem } from "../game/inventory.js";
 import { turtleProps } from "../game/turtle.js";
 import { island, plants, put } from "./parts.js";
@@ -7,7 +8,8 @@ const LOCKED = ["if turtle then", '  print("Locked out.")', "  os.shutdown()", "
 export default {
   id: 9,
   title: "Boot Disk",
-  goal: "Get the turtle's apple onto the plate at the far end of the tunnel",
+  goal: "Get the turtle's apple onto the plate at the far end of the tunnel, then open the chest",
+  steps: [pressPlate("Drop the apple on the plate"), openChest],
   won: "Remote control, one floppy disk at a time.",
   hints: [
     'You can\'t reach the turtle, and it is switched off. Type "peripherals": it is on the network, and so is a disk drive.',

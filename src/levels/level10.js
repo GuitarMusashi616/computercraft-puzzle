@@ -10,6 +10,10 @@ export default {
   id: 10,
   title: "One Bucket of Each",
   goal: "Put four cobblestone and one obsidian in the chest",
+  steps: [
+    { text: "Cobblestone in the chest", count: w => inChest(w, COBBLE), of: 4, target: w => w.find("chest")[0] },
+    { text: "Obsidian in the chest", count: w => inChest(w, OBSIDIAN), of: 1, target: w => w.find("chest")[0] },
+  ],
   won: "Something from almost nothing.",
   hints: [
     "The turtle has a bucket of water and a bucket of lava. turtle.placeDown() pours one out, and with an empty bucket it scoops one up.",

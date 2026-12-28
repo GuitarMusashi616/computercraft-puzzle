@@ -1,7 +1,10 @@
+import { openDoor, openChest } from "../game/goals.js";
+
 export default {
   id: 3,
   title: "Not Too Strong",
   goal: "Get both doors open at once, then open the chest",
+  steps: [openDoor("Have both doors open at once"), openChest],
   won: "Exactly enough power.",
   hints: [
     "setOutput is all or nothing: full strength or none. Try it, and watch both doors.",

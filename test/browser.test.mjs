@@ -193,7 +193,7 @@ test("levels unlock one at a time, unless creative mode is on", async () => {
   await finish([1, 4]);
   assert.deepEqual(await list(), ["done", "open", "locked"], "levels finished out of order wait their turn");
   await p.check("#creative");
-  assert.deepEqual(await list(), ["done", "open", "open", "done", ...Array(11).fill("open")]);
+  assert.deepEqual(await list(), ["done", "open", "open", "done", ...Array(12).fill("open")]);
   await p.reload(); await p.waitForFunction(() => window.game?.world);
   assert.equal(await p.isChecked("#creative"), true);
   await p.click("#level-list li:nth-child(5) button");
@@ -201,14 +201,14 @@ test("levels unlock one at a time, unless creative mode is on", async () => {
   await p.uncheck("#creative");
   assert.deepEqual(await list(), ["done", "open", "locked"]);
   assert.match(await p.textContent("#title"), /Level 2/, "a locked level is left");
-  await finish(Array.from({ length: 15 }, (_, i) => i + 1));
-  assert.deepEqual(await list(), Array(15).fill("done"));
+  await finish(Array.from({ length: 16 }, (_, i) => i + 1));
+  assert.deepEqual(await list(), Array(16).fill("done"));
   assert.deepEqual(p.errors, []);
 });
 
 test("the menu shows every level, opens them, and remembers which are done", async () => {
   const p = await open({}, "", true);
-  await p.waitForFunction(() => document.querySelectorAll("#level-list canvas:not(.px)").length === 15);
+  await p.waitForFunction(() => document.querySelectorAll("#level-list canvas:not(.px)").length === 16);
   await p.waitForTimeout(200);
   await p.snap("20-menu");
   assert.equal(await p.locator("#level-list .done").count(), 0);
@@ -410,6 +410,42 @@ test("resetting while the turtle is moving starts cleanly", async () => {
   assert.deepEqual(p.errors, []);
 });
 
+test("the goal panel ticks off steps, and points at the goal", async () => {
+  const p = await open(), steps = () => p.evaluate(() => [...document.querySelectorAll("#steps li")].map(li => li.className));
+  assert.match(await p.textContent("#goal"), /Goal: Open the chest inside the house/);
+  assert.deepEqual(await steps(), ["", ""]);
+  assert.equal(await p.evaluate(() => game.scene.marker.visible), true);
+  await p.snap("40-goal");
+  await p.waitForFunction(() => !game.scene.marker.visible, null, { timeout: 60000 });
+  await p.click("#show-goal"); await p.waitForTimeout(300);
+  assert.equal(await p.evaluate(() => game.scene.marker.visible), true);
+  await p.clickBlock("computer");
+  await p.waitText(/> *$/m);
+  await p.run("redstone set left true");
+  await p.waitForFunction(() => document.querySelector("#steps li").className === "done");
+  assert.deepEqual(await steps(), ["done", ""]);
+  await p.keyboard.press("Escape");
+  await p.click("#reset");
+  await p.waitForTimeout(300);
+  assert.deepEqual(await steps(), ["", ""], "a reset starts over");
+  assert.deepEqual(p.errors, []);
+});
+
+test("level 16: planks, supplies and a furnace on the page", async () => {
+  const p = await open({}, "?level=16");
+  await p.snap("41-level16");
+  await p.clickBlock("turtle");
+  await p.waitText(/> *$/m);
+  await lua(p, "turtle.dig() turtle.craft() turtle.refuel()", "turtle.turnRight() turtle.suck() turtle.suck()");
+  assert.equal(await p.evaluate(() => game.world.find("turtle")[0].slots[1].name), "minecraft:lava_bucket");
+  assert.equal(await p.evaluate(() => game.world.find("turtle")[0].fuel), 16);
+  await p.evaluate(() => { game.world.find("turtle")[0].slots[2] = { name: "minecraft:furnace", count: 1 }; });
+  await lua(p, "turtle.turnLeft() turtle.select(3) turtle.place()");
+  await p.waitForFunction(() => document.querySelectorAll("#steps li")[1].className === "done");
+  await p.snap("42-level16-furnace");
+  assert.deepEqual(p.errors, []);
+});
+
 const phone = { viewport: { width: 390, height: 780 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true };
 
 test("solve the level on a phone, with a program", async () => {
@@ -469,7 +505,7 @@ test("solve the level on a phone, with a program", async () => {
 
 test("the menu and the turtle fit on a phone", async () => {
   const p = await open(phone, "", true);
-  await p.waitForFunction(() => document.querySelectorAll("#level-list canvas:not(.px)").length === 15);
+  await p.waitForFunction(() => document.querySelectorAll("#level-list canvas:not(.px)").length === 16);
   await p.snap("28-phone-menu");
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await p.tap("#level-list li:nth-child(4) button");

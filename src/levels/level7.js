@@ -1,3 +1,4 @@
+import { openDoor, openChest } from "../game/goals.js";
 import { slotsOf } from "../game/inventory.js";
 import { island, plants, put, vault } from "./parts.js";
 
@@ -5,6 +6,7 @@ export default {
   id: 7,
   title: "Dead Weight",
   goal: "Get both doors open at once, then open the chest",
+  steps: [openDoor("Have both doors open at once"), openChest],
   won: "It isn't how many. It's how full.",
   hints: [
     "The box beside the wire is a dropper, and the block next to it is a comparator. It sends a signal that depends on what the dropper holds.",

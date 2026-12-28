@@ -9,6 +9,7 @@ export default {
   id: 11,
   title: "Going Up",
   goal: "Send the diamond to the chest at the top of the tower",
+  target: w => w.find("chest")[0],
   won: "Who needs fuel?",
   hints: [
     "The turtle can't move: it has no fuel. But things float. Items rise through still water, and soul sand fills it with bubbles that lift them fast.",

@@ -1,3 +1,4 @@
+import { pressPlate, openChest } from "../game/goals.js";
 import { countItem } from "../game/inventory.js";
 import { turtleProps } from "../game/turtle.js";
 import { MODEM } from "../game/devices.js";
@@ -19,7 +20,8 @@ const X = -3, Z = -7;
 export default {
   id: 8,
   title: "Radio Silence",
-  goal: "Get the turtle to drop its apple on the pressure plate",
+  goal: "Get the turtle to drop its apple on the pressure plate, then open the chest",
+  steps: [pressPlate("Drop the apple on the plate"), openChest],
   won: "Over and out.",
   hints: [
     "The turtle is behind glass, so you can't click it. The computer has a wireless modem on top, and the turtle has one too.",

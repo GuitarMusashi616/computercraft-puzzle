@@ -14,6 +14,7 @@ You can also download this repository and open `index.html`. There is nothing to
 
 - **Desktop:** right-click and drag to look around, scroll to zoom, left-click to use computers, turtles, wooden doors and chests. Click redstone dust to read its signal strength.
 - **Phone or tablet:** drag to look around, pinch to zoom, tap to use. The computer has extra buttons for Ctrl, Tab and the arrow keys.
+- The panel in the corner says what the goal is, and ticks off each step. **Show me** points an arrow at it.
 - In the computer, `lua` starts a Lua prompt, `edit <name>` writes a program, and `<name>` runs it. `help` lists more.
 - **Ctrl** opens the menu in `edit`. Hold **Ctrl+T** to stop a program, **Ctrl+R** to reboot or **Ctrl+S** to shut down. Browsers keep some of these for themselves, so there are buttons beside the screen too.
 - Turtles are computers that move, dig, carry things and craft. `help turtle` lists what they can do.
@@ -37,6 +38,7 @@ You can also download this repository and open `index.html`. There is nothing to
 | 13. Old Habits | Pistons and quasi-connectivity |
 | 14. Sandfall | Falling sand, by radio |
 | 15. The Other Door | Casting and lighting a Nether portal |
+| 16. Skyblock | Everything from nothing: a cobblestone generator, a furnace and stone bricks |
 
 ## Publish on GitHub Pages
 
@@ -54,7 +56,7 @@ npx playwright install chromium
 npm test        # tests the computer, the levels and the whole game in a browser
 ```
 
-- `src/levels/`: one file per level. Add new ones to `LEVELS` in `src/main.js`. A level is won by opening a chest marked `goal`, or when its `goalMet(world)` returns true.
+- `src/levels/`: one file per level. Add new ones to `LEVELS` in `src/main.js`. A level is won by opening a chest marked `goal`, or when its `goalMet(world)` returns true. Its `steps` (see `src/game/goals.js`) are what the goal panel ticks off.
 - `src/game/`: blocks, items, textures, lighting, redstone, turtles and drawing. `sim.js` is what moves by itself (fluids, sand, furnaces, pistons), and `devices.js` is what computers can reach (cables, radio, disks).
 - `src/computer/`: the Lua machine, which runs in a web worker, and its screen.
 - `src/rom/`: the programs and APIs on the computer, written in Lua.
