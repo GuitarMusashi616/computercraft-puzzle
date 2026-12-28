@@ -288,7 +288,7 @@ test("level 3: full strength fails, the right strength wins", async () => {
   assert.deepEqual(p.errors, []);
 });
 
-test("level 5: craft planks, and reach the diamond", async () => {
+test("level 5: craft planks, burn the table too, and reach the diamond", async () => {
   const p = await open({}, "?level=5");
   await p.snap("24-level5");
   await p.clickBlock("turtle");
@@ -298,9 +298,9 @@ test("level 5: craft planks, and reach the diamond", async () => {
   await p.waitForFunction(() => game.world.find("turtle")[0].slots[1]?.count === 4);
   await p.waitForTimeout(500);
   await p.snap("25-level5-crafted");
-  await p.run("turtle.refuel()"); await p.run("exit()");
-  await p.run("go forward 6 right forward 7 up 3");
-  await p.waitForFunction(() => { const t = game.world.find("turtle")[0]; return t.fuel === 0 && t.y === 4; }, null, { timeout: 40000 });
+  for (const s of ["turtle.refuel()", "turtle.equipRight()", "turtle.refuel()", "exit()"]) await p.run(s);
+  await p.run("go forward 8 right forward 7 up 5");
+  await p.waitForFunction(() => { const t = game.world.find("turtle")[0]; return t.fuel === 0 && t.y === 6; }, null, { timeout: 40000 });
   await p.waitForTimeout(900);
   await p.snap("26-level5-there");
   await p.run("lua"); await p.run("turtle.digUp()");

@@ -136,19 +136,33 @@ turtle.select(1) turtle.equipRight()
 turtle.select(2) turtle.craft() turtle.refuel()
 print(turtle.getFuelLevel())
 `;
+const TABLE = `
+turtle.equipRight() turtle.refuel()
+print(turtle.getFuelLevel())
+`;
 const JOURNEY = `
-for i = 1, 6 do turtle.forward() end turtle.turnRight()
+for i = 1, 8 do turtle.forward() end turtle.turnRight()
 for i = 1, 7 do turtle.forward() end
-for i = 1, 3 do turtle.up() end
+for i = 1, 5 do turtle.up() end
 print(turtle.getFuelLevel()) print(turtle.digUp())`;
 
-test("level 5: craft the log into planks, and there is exactly enough fuel", async () => {
-  const { won, screen, t } = await run(level5, CRAFTED + JOURNEY);
+test("level 5: burn the planks and then the crafting table, and there is exactly enough fuel", async () => {
+  const { won, screen, t } = await run(level5, CRAFTED + TABLE + JOURNEY);
   assert.equal(won, true, screen());
-  assert.match(screen(), /\n16\n0\ntrue/);
+  assert.match(screen(), /\n16\n20\n0\ntrue/);
   assert.equal(t.fuel, 0);
   assert.equal(level5.stuck((await run(level5, CRAFTED)).w), false);
   assert.equal(level5.stuck((await run(level5, "turtle.dig() turtle.digDown()")).w), false);
+});
+
+test("level 5: the planks alone fall short, but the crafting table can still be burned on the way", async () => {
+  const planks = await run(level5, CRAFTED + JOURNEY);
+  assert.equal(planks.won, false);
+  assert.match(planks.screen(), /\n16\n0\nfalse/);
+  assert.equal(level5.stuck(planks.w), false);
+  await planks.enter("clear"); await planks.enter("lua");
+  await planks.enter("turtle.equipRight() turtle.refuel() for i = 1, 4 do turtle.up() end turtle.digUp()");
+  assert.equal(level5.goalMet(planks.w), true, planks.screen());
 });
 
 test("level 5: burning the log, or the log and the crafting table, falls short", async () => {
@@ -169,8 +183,9 @@ test("level 5: there is no other fuel, and no shorter way", () => {
   // A turtle can dig through anything, so distance is all that counts. It mines from the block beside the ore.
   const moves = Math.abs(ore.x - t.x) + Math.abs(ore.y - t.y) + Math.abs(ore.z - t.z) - 1;
   const { fuel } = ITEMS["minecraft:oak_log"], plank = ITEMS["minecraft:oak_planks"].fuel, table = ITEMS["minecraft:crafting_table"].fuel;
-  assert.equal(moves, 16);
-  assert.equal(plank * 4, moves);
+  assert.equal(moves, 20);
+  assert.ok(plank * 4 < moves);
+  assert.equal(plank * 4 + table, moves);
   assert.ok(fuel + table < moves);
   // Nothing touches the ground's hidden table except from above, where the turtle sits.
   const [craft] = w.find("crafting_table");
