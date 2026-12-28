@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { atlasCanvas } from "./textures.js";
-import { buildWorld, buildChest, buildTurtle, buildItem, buildOutline, spriteGeometry, TURN } from "./mesh.js";
+import { buildWorld, buildWater, buildChest, buildTurtle, buildItem, buildOutline, spriteGeometry, TURN } from "./mesh.js";
 
 THREE.ColorManagement.enabled = false; // Light the textures directly, as Minecraft does.
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -21,6 +21,7 @@ export class Scene {
     map.magFilter = map.minFilter = THREE.NearestFilter;
     map.generateMipmaps = false;
     this.material = new THREE.MeshBasicMaterial({ map, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
+    this.waterMaterial = new THREE.MeshBasicMaterial({ map, vertexColors: true, transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide });
     this.flatMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
     this.outline = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55 }));
     this.addClouds();
@@ -70,7 +71,8 @@ export class Scene {
     this.fixed = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
     this.root.add(this.fixed);
     this.dynamic = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
-    this.root.add(this.dynamic, this.outline);
+    this.water = new THREE.Mesh(new THREE.BufferGeometry(), this.waterMaterial);
+    this.root.add(this.dynamic, this.water, this.outline);
     this.rebuild();
     this.chests = world.find("chest").map(b => ({ b, ...buildChest(world, b, this.material), open: false, angle: 0 }));
     this.chests.forEach(c => this.root.add(c.group));
@@ -90,6 +92,8 @@ export class Scene {
     this.glow = this.world.glow();
     this.fixed.geometry.dispose();
     this.fixed.geometry = buildWorld(this.world, d => !d.dynamic);
+    this.water.geometry.dispose();
+    this.water.geometry = buildWater(this.world);
     this.refresh();
   }
 
@@ -133,7 +137,7 @@ export class Scene {
       const mesh = new THREE.Mesh(geometry, flat ? this.flatMaterial : this.material);
       mesh.scale.setScalar(flat ? 0.5 : 0.28);
       this.root.add(mesh);
-      this.drops.push({ item, mesh, y: still ? item.y : item.dropped ?? item.y, speed: 0, age: 0 });
+      this.drops.push({ item, mesh, x: item.x, z: item.z, y: still ? item.y : item.dropped ?? item.y, speed: 0, age: 0 });
     }
   }
 
@@ -294,7 +298,10 @@ export class Scene {
     for (const d of this.drops) {
       d.age += dt;
       if (d.y > d.item.y) { d.speed += dt * 16; d.y = still ? d.item.y : Math.max(d.item.y, d.y - d.speed * dt); }
-      d.mesh.position.set(d.item.x + 0.5, d.y + 0.32 + (still ? 0 : Math.sin(d.age * 2.4) * 0.05), d.item.z + 0.5);
+      else if (d.y < d.item.y) { d.speed = 0; d.y = still ? d.item.y : Math.min(d.item.y, d.y + dt * 9); } else d.speed = 0;
+      // Afloat, items glide from block to block.
+      for (const a of ["x", "z"]) d[a] = still ? d.item[a] : d[a] + Math.sign(d.item[a] - d[a]) * Math.min(Math.abs(d.item[a] - d[a]), dt * 7);
+      d.mesh.position.set(d.x + 0.5, d.y + 0.32 + (still ? 0 : Math.sin(d.age * 2.4) * 0.05), d.z + 0.5);
       d.mesh.rotation.y = still ? 0.5 : d.age * 1.1;
     }
 

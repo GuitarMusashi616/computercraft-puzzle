@@ -27,6 +27,16 @@ You can also download this repository and open `index.html`. There is nothing to
 | 3. Not Too Strong | Signal strength and `redstone.setAnalogOutput` |
 | 4. Special Delivery | Turtles: moving and dropping items |
 | 5. Running on Empty | Digging, fuel, equipping tools and crafting |
+| 6. Remote Hands | Moving items between connected inventories |
+| 7. Dead Weight | Comparators and `redstone.getAnalogInput` |
+| 8. Radio Silence | Wireless modems and `rednet` |
+| 9. Boot Disk | Floppy disks, startup programs and remote computers |
+| 10. One Bucket of Each | Turtles pouring water and lava |
+| 11. Going Up | Kelp, still water and bubble columns |
+| 12. Nothing Wet Here | Furnaces, sponges and dispensers |
+| 13. Old Habits | Pistons and quasi-connectivity |
+| 14. Sandfall | Falling sand, by radio |
+| 15. The Other Door | Casting and lighting a Nether portal |
 
 ## Publish on GitHub Pages
 
@@ -45,7 +55,7 @@ npm test        # tests the computer, the levels and the whole game in a browser
 ```
 
 - `src/levels/`: one file per level. Add new ones to `LEVELS` in `src/main.js`. A level is won by opening a chest marked `goal`, or when its `goalMet(world)` returns true.
-- `src/game/`: blocks, items, textures, lighting, redstone, turtles and drawing.
+- `src/game/`: blocks, items, textures, lighting, redstone, turtles and drawing. `sim.js` is what moves by itself (fluids, sand, furnaces, pistons), and `devices.js` is what computers can reach (cables, radio, disks).
 - `src/computer/`: the Lua machine, which runs in a web worker, and its screen.
 - `src/rom/`: the programs and APIs on the computer, written in Lua.
 

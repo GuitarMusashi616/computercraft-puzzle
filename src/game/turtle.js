@@ -1,6 +1,8 @@
 // What turtles do in the world. The turtle's Lua program runs in its computer; each command it gives ends up here.
 import { BLOCKS, DIRS, OPPOSITE, CLOCKWISE, blockName, blockDrop } from "./blocks.js";
 import { ITEMS, stackSize, findRecipe } from "./items.js";
+import { insert, remove } from "./inventory.js";
+import { isWet, isSource, useBucket, lightPortal } from "./sim.js";
 
 const TICK = 50;
 const FUEL_LIMIT = 20000;
@@ -9,15 +11,15 @@ const GRID = [0, 1, 2, 4, 5, 6, 8, 9, 10];
 const CRAFTING_TABLE = "minecraft:crafting_table";
 
 /** The properties of a turtle block. `slots` maps slot numbers to [name, count]. */
-export function turtleProps({ facing, fuel = 0, slots = {}, left = null, right = null }) {
+export function turtleProps({ facing, fuel = 0, slots = {}, left = null, right = null, id = 0, ...more }) {
   return {
-    facing, fuel, left, right, selected: 1, id: 0,
+    facing, fuel, left, right, selected: 1, id, ...more,
     slots: Array.from({ length: 16 }, (_, i) => slots[i + 1] ? { name: slots[i + 1][0], count: slots[i + 1][1] } : null),
   };
 }
 
 /** What the turtle's own computer knows without asking the world. */
-export const turtleState = t => ({ fuel: t.fuel, fuelLimit: FUEL_LIMIT, selected: t.selected, left: t.left, right: t.right, slots: t.slots.map(s => s ? { ...s } : false) });
+export const turtleState = t => ({ fuel: t.fuel, fuelLimit: FUEL_LIMIT, selected: t.selected, left: t.left, right: t.right, slots: t.slots.map(s => s ? { ...s } : false), limits: t.slots.map(s => s ? stackSize(s.name) : 64) });
 
 /** Put items away, starting at the selected slot. Returns how many did not fit. */
 function store(t, name, count) {
@@ -54,10 +56,15 @@ export function runTurtle(world, t, name, args) {
     if (to[1] < min[1]) return fail("Too low to move");
     if (to[1] > max[1]) return fail("Too high to move");
     if (to.some((v, i) => v < min[i] || v > max[i])) return fail("Cannot leave the world");
-    if (there && there.type !== "grass_tuft") return fail("Movement obstructed");
+    const wet = there?.type === "water", source = wet && isSource(there);
+    if (there && !wet && there.type !== "lava" && there.type !== "grass_tuft") return fail("Movement obstructed");
     if (t.fuel < 1) return fail("Out of fuel");
     t.fuel--;
+    const from = [t.x, t.y, t.z], { inSource } = t;
     world.move(t, ...to);
+    // Still water closes over again once the turtle has left it.
+    if (inSource) world.set(...from, "water", { level: 0 });
+    t.inSource = source;
     return ok(8 * TICK, "move");
   };
   const turn = facing => { t.facing = facing; return ok(8 * TICK, "turn"); };
@@ -84,7 +91,7 @@ export function runTurtle(world, t, name, args) {
       const [where, side] = args, tools = side ? [t[side]] : [t.left, t.right];
       if (!tools.some(x => x && ITEMS[x].digs)) return fail("No tool to dig with");
       const dir = dirOf(where), b = world.get(...at(dir));
-      if (!b) return fail("Nothing to dig here");
+      if (!b || b.type === "water" || b.type === "lava") return fail("Nothing to dig here");
       if (b.unbreakable) return fail("Cannot break unbreakable block");
       const drop = blockDrop(b);
       world.break(b);
@@ -94,17 +101,51 @@ export function runTurtle(world, t, name, args) {
     case "place": {
       const item = slot(), pos = at(dirOf(args[0])), there = world.get(...pos);
       if (!item) return fail("No items to place");
-      if (there && there.type !== "grass_tuft") return fail("Cannot place block here");
+      const placed = () => ok(8 * TICK, "place"), wet = isWet(there);
+      if (/bucket$/.test(item.name)) {
+        const after = useBucket(world, item.name, ...pos);
+        if (!after) return fail(item.name === "minecraft:bucket" ? "Cannot place item here" : "Cannot place block here");
+        const i = t.selected - 1;
+        take(t, t.selected, 1);
+        if (!t.slots[i]) t.slots[i] = { name: after, count: 1 }; else if (store(t, after, 1)) world.dropItem(after, 1, ...at(t.facing));
+        return { ...placed(), effect: "splash" };
+      }
+      if (item.name === "minecraft:bone_meal") {
+        if (there?.type !== "kelp") return fail("Cannot place item here");
+        let y = there.y;
+        while (world.get(there.x, y, there.z)?.type === "kelp") y++;
+        if (world.get(there.x, y, there.z)?.type !== "water") return fail("Cannot place item here");
+        world.set(there.x, y, there.z, "kelp");
+        take(t, t.selected, 1);
+        return placed();
+      }
+      if (item.name === "minecraft:kelp") {
+        const below = world.get(pos[0], pos[1] - 1, pos[2]);
+        if (there?.type !== "water" || !isSource(there) && !there.falling || !below || !BLOCKS[below.type].solid && below.type !== "kelp") return fail("Cannot place block here");
+        world.set(...pos, "kelp");
+        take(t, t.selected, 1);
+        return placed();
+      }
+      if (item.name === "minecraft:flint_and_steel") return !there && lightPortal(world, ...pos) ? { ...placed(), effect: "portal" } : fail("Cannot place item here");
+      if (item.name === "minecraft:torch") {
+        const solid = (dx, dy, dz) => { const b = world.get(pos[0] + dx, pos[1] + dy, pos[2] + dz); return !!b && !!BLOCKS[b.type].solid; };
+        const wall = Object.keys(CLOCKWISE).find(d => solid(...DIRS[OPPOSITE[d]]));
+        if (there && there.type !== "grass_tuft" || !solid(0, -1, 0) && !wall) return fail("Cannot place block here");
+        world.set(...pos, "torch", solid(0, -1, 0) ? {} : { facing: wall });
+        take(t, t.selected, 1);
+        return placed();
+      }
+      if (there && there.type !== "grass_tuft" && there.type !== "lava" && !(wet && there.type !== "kelp")) return fail("Cannot place block here");
       if (!ITEMS[item.name].places) return fail("Cannot place item here");
       world.set(...pos, ITEMS[item.name].places);
       take(t, t.selected, 1);
       return ok(8 * TICK, "place");
     }
-    case "detect": return { result: [!!world.get(...at(dirOf(args[0])))], ms: TICK };
+    case "detect": { const b = world.get(...at(dirOf(args[0]))); return { result: [!!b && b.type !== "water" && b.type !== "lava"], ms: TICK }; }
     case "compare": { const b = world.get(...at(dirOf(args[0]))), item = slot(); return { result: [b ? !!item && blockName(b) === item.name : !item], ms: TICK }; }
     case "inspect": {
       const b = world.get(...at(dirOf(args[0])));
-      return { result: b ? [true, { name: blockName(b), state: {}, tags: {} }] : [false, "No block to inspect"], ms: TICK };
+      return { result: b ? [true, { name: blockName(b), state: b.type === "water" || b.type === "lava" ? { level: b.falling ? 8 : b.level ?? 0 } : {}, tags: {} }] : [false, "No block to inspect"], ms: TICK };
     }
     case "attack": return fail(t.left && ITEMS[t.left].digs || t.right && ITEMS[t.right].digs ? "Nothing to attack here" : "No tool to attack with");
 
@@ -113,14 +154,29 @@ export function runTurtle(world, t, name, args) {
       if (!item) return fail("No items to drop");
       const count = Math.min(args[1], item.count), there = world.get(...pos);
       if (count === 0) return ok(TICK);
-      if (there && !BLOCKS[there.type].flimsy) return fail("No space for items");
+      if (there?.slots && there.type !== "turtle") {
+        const n = insert(there, item.name, count);
+        if (!n) return fail("No space for items");
+        take(t, t.selected, n);
+        return ok(6 * TICK, "drop");
+      }
+      if (there && !BLOCKS[there.type].flimsy && !isWet(there) && there.type !== "lava") return fail("No space for items");
       const itemName = item.name;
       take(t, t.selected, count);
       const landed = world.dropItem(itemName, count, ...pos);
       return { ...ok(6 * TICK, landed ? "drop" : "lost"), landed };
     }
     case "suck": {
-      const pos = at(dirOf(args[0])), item = world.items.find(i => i.x === pos[0] && i.y === pos[1] && i.z === pos[2]);
+      const pos = at(dirOf(args[0])), box = world.get(...pos);
+      if (box?.slots && box.type !== "turtle") {
+        const i = box.slots.findIndex(Boolean);
+        if (i < 0) return fail("No items to take");
+        const { name: found, count } = box.slots[i], n = Math.min(args[1], count), moved = n - store(t, found, n);
+        if (n > 0 && !moved) return fail("No space for items");
+        if (moved) remove(box, i, moved);
+        return ok(4 * TICK, "suck");
+      }
+      const item = world.items.find(i => i.x === pos[0] && i.y === pos[1] && i.z === pos[2]);
       if (!item) return fail("No items to take");
       const want = Math.min(args[1], item.count), rest = store(t, item.name, want);
       if (want > 0 && rest === want) return fail("No space for items");
@@ -136,7 +192,9 @@ export function runTurtle(world, t, name, args) {
       if (!each) return fail("Items not combustible");
       const count = Math.min(args[0], item.count);
       if (count === 0) return ok(0);
+      const lava = item.name === "minecraft:lava_bucket";
       take(t, t.selected, count);
+      if (lava) t.slots[t.selected - 1] = { name: "minecraft:bucket", count: 1 };
       t.fuel = Math.min(FUEL_LIMIT, t.fuel + each * count);
       return ok(4 * TICK, "refuel");
     }

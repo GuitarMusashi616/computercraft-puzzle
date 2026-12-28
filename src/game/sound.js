@@ -34,6 +34,10 @@ const SOUNDS = {
   plate: () => { tone(0, 420, 0.05, { volume: 0.05 }); tone(0.06, 560, 0.07, { volume: 0.05 }); },
   equip: () => { thud(0, 0.08, 2600, 0.4); tone(0.02, 700, 0.09, { type: "triangle", volume: 0.12, to: 900 }); },
   refuel: () => { thud(0, 0.4, 700, 0.35); tone(0.05, 180, 0.35, { type: "sawtooth", volume: 0.03, to: 320 }); },
+  splash: () => { thud(0, 0.25, 1100, 0.4); thud(0.1, 0.3, 700, 0.3); },
+  piston: () => { thud(0, 0.12, 1800, 0.5); tone(0, 140, 0.18, { type: "sawtooth", volume: 0.03, to: 220 }); },
+  hiss: () => thud(0, 0.45, 5000, 0.35),
+  portal: () => { tone(0, 110, 1.4, { type: "sine", volume: 0.12, to: 440 }); tone(0.2, 165, 1.2, { type: "sine", volume: 0.08, to: 330 }); },
   win: () => [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(i * 0.11, f, 0.28, { volume: 0.05 })),
 };
 export function play(name) {

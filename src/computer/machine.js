@@ -16,6 +16,7 @@ import { errorInfo } from "./errorinfo.js";
 import { formatDate } from "./date.js";
 
 const TIMEOUT = 7000; // Same limit as the mod: 7 seconds without yielding.
+const GRACE = 1500; // Then whatever caught the error gets a moment to tidy up.
 const SIDES = ["top", "bottom", "left", "right", "front", "back"];
 const MAX_EVENTS = 256;
 
@@ -123,6 +124,12 @@ export class Machine {
    * @param {(outputs: Record<string, number>) => void} [o.onRedstone]
    * @param {object} [o.turtle] Makes this a turtle: what it knows about itself, from turtleState().
    * @param {(id: number, name: string, args: any[]) => void} [o.onTurtle] A command for the turtle's body. Answer with turtleResponse().
+   * @param {object[]} [o.peripherals] What is attached, from attachments() in game/devices.js.
+   * @param {object[]} [o.mounts] Disks that can be read: { path, drive, files }.
+   * @param {(id: number, name: string, method: string, args: any[]) => void} [o.onPeripheral] A call to a peripheral. Answer with peripheralResponse().
+   * @param {(side: string, channel: number, reply: number, message: any) => void} [o.onTransmit]
+   * @param {(drive: string, path: string, data: string|null|undefined) => void} [o.onDisk]
+   * @param {number} [o.speed] Makes timers run faster, for the tests.
    * @param {(path: string, data: string|null|undefined) => void} [o.onFile] undefined means deleted.
    * @param {(term: Terminal) => void} [o.onScreen]
    * @param {(state: "off"|"reboot") => void} [o.onStop]
@@ -147,7 +154,10 @@ export class Machine {
     this.turtle = o.turtle;
     this.nextCommand = 0;
     this.term = o.turtle ? new Terminal(39, 13, !!o.advanced) : new Terminal(51, 19, !!o.advanced);
-    this.fs = new FileSystem(romFiles, o.files ?? {}, (p, d) => o.onFile?.(p, d));
+    this.fs = new FileSystem(romFiles, o.files ?? {}, (p, d) => o.onFile?.(p, d), (drive, p, d) => o.onDisk?.(drive, p, d));
+    this.peripherals = o.peripherals ?? [];
+    this.channels = new Map(); // The open channels of each modem, by side
+    this.fs.setMounts(o.mounts ?? []);
     this.createVM();
     this.resume([]);
     this.pump();
@@ -179,6 +189,7 @@ export class Machine {
       const now = Date.now();
       if (now - this.lastFlush > 50) { this.lastFlush = now; this.flush(); }
       if (now - this.sliceStart > TIMEOUT) {
+        this.sliceStart = now - TIMEOUT + GRACE;
         lauxlib.luaL_where(L, 0);
         lua.lua_pushstring(L, bytes("Too long without yielding"));
         lua.lua_concat(L, 2);
@@ -243,6 +254,27 @@ export class Machine {
     this.pump();
   }
 
+  /** A peripheral has answered: with { result }, or { error }. */
+  peripheralResponse(id, { result, error }) {
+    this.queue.push(error === undefined ? ["task_complete", id, true, ...result] : ["task_complete", id, false, error]);
+    this.pump();
+  }
+
+  /** Peripherals or disks have come or gone. */
+  setAttached(peripherals, mounts) {
+    const had = this.peripherals, hadDisks = this.fs.mounts;
+    this.peripherals = peripherals;
+    this.fs.setMounts(mounts);
+    for (const p of had) if (!peripherals.some(q => q.name === p.name)) { this.channels.delete(p.name); this.queueEvent("peripheral_detach", p.name); }
+    for (const p of peripherals) if (!had.some(q => q.name === p.name)) this.queueEvent("peripheral", p.name);
+    for (const m of hadDisks) if (!mounts.some(n => n.drive === m.drive)) this.queueEvent("disk_eject", m.drive);
+    for (const m of mounts) if (!hadDisks.some(n => n.drive === m.drive)) this.queueEvent("disk", m.drive);
+  }
+
+  modemMessage(side, channel, reply, message, distance) {
+    if (this.channels.get(side)?.has(channel)) this.queueEvent("modem_message", side, channel, reply, message, distance);
+  }
+
   /** The redstone signals reaching the computer have changed. */
   setInputs(inputs) {
     if (SIDES.every(s => (inputs[s] ?? 0) === this.inputs[s])) return;
@@ -274,7 +306,7 @@ export class Machine {
     const id = this.nextTimer++;
     // The mod runs at 20 ticks per second, and timers always take at least one tick.
     const ticks = Math.max(1, Math.round(ms / 50));
-    this.timers.set(id, setTimeout(() => { this.timers.delete(id); this.queueEvent(name, id); }, Math.min(ticks * 50, 2 ** 31 - 1)));
+    this.timers.set(id, setTimeout(() => { this.timers.delete(id); this.queueEvent(name, id); }, Math.min(ticks * 50 / (this.o.speed ?? 1), 2 ** 31 - 1)));
     return id;
   }
 
@@ -411,10 +443,33 @@ export class Machine {
       getFuelLimit: () => [this.turtle.fuelLimit],
       getSelectedSlot: () => [this.turtle.selected],
       getItem: a => { const s = this.turtle.slots[a[0] - 1]; return s ? [s] : []; },
+      getSpace: a => { const s = this.turtle.slots[a[0] - 1]; return [s ? this.turtle.limits[a[0] - 1] - s.count : 64]; },
       getEquipped: a => [this.turtle[a[0]] ?? undefined],
     };
 
+    // Peripherals. Modems answer at once, and everything else takes a trip to the world and back.
+    // rom/apis/peripheral.lua builds the API on top of this.
+    const channel = (a, i) => { const n = int(a, i); if (n < 0 || n > 65535) throw new LuaError("Expected number in range 0-65535"); return n; };
+    const openOn = side => { if (!this.channels.has(side)) this.channels.set(side, new Set()); return this.channels.get(side); };
+    const modem = {
+      isWireless: m => [m.modem === "wireless"],
+      open: (m, a) => { const c = channel(a, 0), open = openOn(m.name); if (open.size >= 128 && !open.has(c)) throw new LuaError("Too many open channels"); open.add(c); },
+      isOpen: (m, a) => [openOn(m.name).has(channel(a, 0))],
+      close: (m, a) => { openOn(m.name).delete(channel(a, 0)); },
+      closeAll: m => { this.channels.delete(m.name); },
+      transmit: (m, a) => { const c = channel(a, 0), r = channel(a, 1); this.o.onTransmit?.(m.name, c, r, a[2]); },
+      getNameLocal: m => [m.localName],
+      getNamesRemote: m => [this.peripherals.filter(p => p.via === m.name).map(p => p.name)],
+    };
+    const native = {
+      list: () => [this.peripherals.map(p => ({ name: p.name, types: p.types, methods: p.modem ? Object.keys(modem).filter(k => p.modem === "wired" || !/^getName/.test(k)) : p.methods }))],
+      isModem: a => [!!this.peripherals.find(p => p.name === a[0])?.modem],
+      modem: a => { const m = this.peripherals.find(p => p.name === a[0]); return modem[a[1]](m, a.slice(2)); },
+      start: a => { const id = this.nextCommand++; this.o.onPeripheral?.(id, a[0], a[1], a.slice(2)); return [id]; },
+    };
+
     return {
+      __peripheral: native,
       ...(turtle && { __turtle: turtle }),
       term: this.term.api(), fs: this.fs.api(), os, bit32, bit, redstone,
       _HOST: "ComputerCraft 1.122.0 (Minecraft 1.21.1)",

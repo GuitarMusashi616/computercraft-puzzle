@@ -391,9 +391,11 @@ end
 load_api("colors")
 colours = setmetatable({ grey = colors.gray, lightGrey = colors.lightGray }, nil)
 for k, v in pairs(colors) do if k ~= "gray" and k ~= "lightGray" then colours[k] = v end end
-for _, name in ipairs { "term", "keys", "window", "settings", "textutils", "parallel", "peripheral", "paintutils", "vector", "io", "help" } do
+for _, name in ipairs { "term", "keys", "window", "settings", "textutils", "parallel", "peripheral", "paintutils", "vector", "io", "help", "rednet", "disk" } do
     load_api(name)
 end
+
+__peripheral = nil
 
 if __turtle then
     load_api("turtle")
@@ -401,6 +403,7 @@ if __turtle then
 end
 
 settings.define("shell.allow_startup", { default = true, description = "Run startup files when the computer turns on.", type = "boolean" })
+settings.define("shell.allow_disk_startup", { default = true, description = "Run startup files from disk drives when the computer turns on.", type = "boolean" })
 settings.define("shell.autocomplete", { default = true, description = "Autocomplete program and arguments in the shell.", type = "boolean" })
 settings.define("edit.autocomplete", { default = true, description = "Autocomplete API and function names in the editor.", type = "boolean" })
 settings.define("edit.default_extension", { default = "lua", description = 'The file extension the editor will use if none is given. Set to "" to disable.', type = "string" })
@@ -415,8 +418,10 @@ settings.define("bios.strict_globals", { default = false, description = "Prevent
 if fs.exists(".settings") then settings.load(".settings") end
 
 local ok, err = pcall(function()
-    os.run({}, "rom/programs/shell.lua")
-    os.run({}, "rom/programs/shutdown.lua")
+    parallel.waitForAny(function()
+        os.run({}, "rom/programs/shell.lua")
+        os.run({}, "rom/programs/shutdown.lua")
+    end, rednet.run)
 end)
 term.redirect(term.native())
 if not ok then

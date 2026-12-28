@@ -1,0 +1,7 @@
+A floppy disk in a drive shows up as a folder called "disk", on every computer that touches the drive or shares a cable with it.
+
+If the disk has a program called startup.lua, computers run it when they turn on, instead of their own.
+
+Computers and turtles on the network can be worked like any peripheral:
+peripheral.call("turtle_0", "turnOn")
+The others are shutdown, reboot and isOn.

@@ -1,0 +1,13 @@
+Peripherals are blocks that a computer can work: chests, furnaces, disk drives, modems and other computers. They can touch the computer, or be joined to it by a cable.
+
+The "peripherals" program lists them by name.
+peripheral.getNames()
+peripheral.getType( name )
+peripheral.wrap( name )
+peripheral.call( name, method, ... )
+
+For example:
+local chest = peripheral.wrap("minecraft:chest_0")
+chest.list()
+
+See also: help inventory, help disk, help rednet.

@@ -1,0 +1,10 @@
+Rednet sends messages between computers with modems.
+
+rednet.open( side )
+rednet.send( id, message, [protocol] )
+rednet.broadcast( message, [protocol] )
+rednet.receive( [protocol], [timeout] )
+rednet.host( protocol, name )
+rednet.lookup( protocol, name )
+
+receive waits for a message, and returns the sender's ID and the message. A computer only hears messages while it is waiting for them.

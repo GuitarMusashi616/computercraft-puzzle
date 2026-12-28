@@ -42,6 +42,25 @@ function door(material) {
 
 const plant = tex => ({ cross: tex, clickThrough: true, flimsy: true, boxes: () => [] });
 
+const CABLE = { north: [[6, 6, 0], [10, 10, 5]], south: [[6, 6, 11], [10, 10, 16]], west: [[0, 6, 6], [5, 10, 10]], east: [[11, 6, 6], [16, 10, 10]], down: [[6, 0, 6], [10, 5, 10]], up: [[6, 11, 6], [10, 16, 10]] };
+
+/** Bars along the edges of a glass block, apart from those where it joins up with more glass. */
+function frame(joins) {
+  const pairs = [["down", "up"], ["north", "south"], ["west", "east"]], bars = [];
+  pairs.forEach((first, i) => pairs.slice(i + 1).forEach(second => {
+    for (const a of first) for (const b of second) {
+      if (joins.includes(a) || joins.includes(b)) continue;
+      const min = [0, 0, 0], max = [16, 16, 16];
+      for (const d of [a, b]) DIRS[d].forEach((v, k) => { if (v > 0) min[k] = 15; if (v < 0) max[k] = 1; });
+      bars.push(box(min, max, "glass_edge"));
+    }
+  }));
+  return bars;
+}
+
+/** A stone box with a hole in the side it `faces`, which can be any of the six. */
+const spout = (b, tex) => box(...FULL, { ...column("furnace_side", "furnace_top"), [b.facing]: tex });
+
 export const BLOCKS = {
   grass: cube(column("grass_side", "grass_top", "dirt")),
   dirt: cube("dirt"),
@@ -92,7 +111,38 @@ export const BLOCKS = {
 
   // Drawn by its own mesh, so that it can glide about. The box is only for clicking.
   turtle: { interactive: true, ownMesh: true, boxes: () => [box([2, 2, 2], [14, 14, 14], "turtle_side")] },
-  grass_tuft: plant("grass_tuft"), poppy: plant("poppy"), dandelion: plant("dandelion"), cornflower: plant("cornflower"),
+
+  // Fluids: see sim.js. Water is drawn by a mesh of its own, because it is see-through.
+  water: { clickThrough: true, ownMesh: true, boxes: b => [box([0, 0, 0], [16, b.falling ? 16 : 14 - (b.level ?? 0) * 1.7, 16], "water")] },
+  lava: { clickThrough: true, light: 15, joins: true, boxes: b => [box([0, 0, 0], [16, b.falling ? 16 : 14 - (b.level ?? 0) * 1.7, 16], "lava")] },
+  kelp: { cross: "kelp", clickThrough: true, boxes: () => [] },
+  glass: { joins: true, boxes: b => [box(...FULL, "clear_glass"), ...frame(b.joins ?? [])], hit: () => [box(...FULL, "clear_glass")] },
+  sand: cube("sand"), soul_sand: cube("soul_sand"), obsidian: cube("obsidian"),
+  nether_portal: { light: 11, clickThrough: true, boxes: b => [turn(box([0, 0, 6], [16, 16, 10], "portal"), b.facing)] },
+
+  // Containers. All of them have `slots`: see inventory.js.
+  furnace: { solid: true, dynamic: true, boxes: b => [turn(box(...FULL, { ...column("furnace_side", "furnace_top"), north: b.lit ? "furnace_lit" : "furnace_front" }), b.facing)] },
+  dispenser: { solid: true, boxes: b => [spout(b, "dispenser_front")] },
+  dropper: { solid: true, boxes: b => [spout(b, "dropper_front")] },
+  hopper: { boxes: () => [box([0, 10, 0], [16, 16, 16], column("hopper", "hopper_top")), box([4, 4, 4], [12, 10, 12], "hopper"), box([6, 0, 6], [10, 4, 10], "hopper")] },
+
+  // Networks. Cables join up with modems, and modems with whatever they touch.
+  wired_modem: { solid: true, boxes: () => [box(...FULL, "wired_modem")] },
+  cable: { boxes: b => [box([5, 5, 5], [11, 11, 11], "cable"), ...(b.joins ?? []).map(d => box(...CABLE[d], "cable"))], hit: () => [box([4, 4, 4], [12, 12, 12], "cable")] },
+  wireless_modem: { boxes: () => [box([2, 0, 2], [14, 3, 14], "wireless_modem")] },
+  drive: { solid: true, boxes: b => [turn(box(...FULL, { ...column("computer_side", "computer_top"), north: "drive_front" }), b.facing)] },
+
+  // `facing` is the way a piston pushes, and the way a comparator's signal goes.
+  piston: { solid: true, dynamic: true, boxes: b => [turn(box([0, 0, b.extended ? 4 : 0], [16, 16, 16], { ...all("piston_side"), north: b.extended ? "piston_inner" : "piston_face", south: "piston_inner" }), b.facing)] },
+  piston_head: { dynamic: true, boxes: b => [turn(box([0, 0, 0], [16, 16, 4], { ...all("planks"), north: "piston_face" }), b.facing), turn(box([6, 6, 4], [10, 10, 20], "planks"), b.facing)] },
+  redstone_block: cube("redstone_block"),
+  comparator: {
+    dynamic: true, flimsy: true, boxes: b => [
+      box([0, 0, 0], [16, 2, 16], { ...all("smooth_stone"), up: "comparator" }), box([7, 2, 2], [9, 5, 4], b.power ? "torch_tip_on" : "torch_tip_off"),
+      ...[4, 10].map(x => box([x, 2, 11], [x + 2, 7, 13], b.power ? "torch_tip_on" : "torch_tip_off")),
+    ].map(x => turn(x, b.facing)),
+  },
+  grass_tuft: { ...plant("grass_tuft"), replaceable: true }, poppy: plant("poppy"), dandelion: plant("dandelion"), cornflower: plant("cornflower"),
 };
 for (const name of ["wood_door", "iron_door"]) BLOCKS[name].dynamic = true;
 
@@ -102,7 +152,10 @@ const NAMES = {
   planks: ["oak_planks", "oak_planks"], log: ["oak_log", "oak_log"], leaves: ["oak_leaves"], books: ["bookshelf"], path: ["dirt_path", "dirt"],
   crafting_table: ["crafting_table", "crafting_table"], stone_bricks: ["stone_bricks", "stone_bricks"], smooth_stone: ["smooth_stone", "smooth_stone"],
   diamond_ore: ["diamond_ore", "diamond"], grass_tuft: ["short_grass"], redstone_dust: ["redstone_wire", "redstone"], pressure_plate: ["oak_pressure_plate"],
+  sand: ["sand", "sand"], soul_sand: ["soul_sand", "soul_sand"], obsidian: ["obsidian", "obsidian"], kelp: ["kelp_plant", "kelp"], torch: ["torch", "torch"],
+  piston: ["sticky_piston"], redstone_torch: ["redstone_torch"],
   planks_stairs: ["oak_stairs"], planks_slab: ["oak_slab"], wood_door: ["oak_door"], bed: ["red_bed"],
 };
-export const blockName = b => b.type === "computer" ? "computercraft:computer_normal" : b.type === "turtle" ? "computercraft:turtle_normal" : "minecraft:" + (NAMES[b.type]?.[0] ?? b.type);
+const COMPUTERCRAFT = { computer: "computer_normal", turtle: "turtle_normal", drive: "disk_drive", wired_modem: "wired_modem_full", cable: "cable", wireless_modem: "wireless_modem_normal" };
+export const blockName = b => COMPUTERCRAFT[b.type] ? "computercraft:" + COMPUTERCRAFT[b.type] : "minecraft:" + (NAMES[b.type]?.[0] ?? b.type);
 export const blockDrop = b => NAMES[b.type]?.[1] && "minecraft:" + NAMES[b.type][1];

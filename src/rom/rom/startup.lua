@@ -37,8 +37,24 @@ end
 
 if settings.get("motd.enable") then shell.run("motd") end
 
+-- A startup program on a disk runs in place of the computer's own.
+local function find_startup(dir)
+    for _, name in ipairs { "startup.lua", "startup" } do
+        local path = fs.combine(dir, name)
+        if fs.exists(path) and not fs.isDir(path) then return "/" .. path end
+    end
+end
+local from_disk
+if settings.get("shell.allow_disk_startup") then
+    for _, name in ipairs(fs.list("/")) do
+        if name:find("^disk%d*$") and fs.isDriveRoot(name) then from_disk = from_disk or find_startup(name) end
+    end
+end
+
 -- Run the player's own startup program, if they have written one.
-if settings.get("shell.allow_startup") then
+if from_disk then
+    shell.run(from_disk)
+elseif settings.get("shell.allow_startup") then
     if fs.exists("startup.lua") or fs.exists("startup") and not fs.isDir("startup") then
         shell.run("/startup")
     end

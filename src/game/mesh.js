@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { BLOCKS, DIRS } from "./blocks.js";
 import { ITEMS } from "./items.js";
+import { isWet, bubbles } from "./sim.js";
 import { uv, tileCanvas } from "./textures.js";
 
 // For each face: the axis it points along, then two axes (u, v) with u x v = the outward normal,
@@ -103,8 +104,23 @@ export function buildWorld(world, filter) {
       };
       m.box(box, pos,
         (name, k) => { const c = (shades[name] ??= lightFace(name))[k]; return paint ? c.map((v, i) => v * paint[i]) : c; },
-        name => flush(name) && opaque(world.get(...add(pos, FACES[name].n))));
+        name => { if (!flush(name)) return false; const n = world.get(...add(pos, FACES[name].n)); return opaque(n) || !!def.joins && n?.type === b.type; });
     }
+  }
+  return m.geometry();
+}
+
+/** The surface of all the water, including what kelp stands in. */
+export function buildWater(world) {
+  const m = new MeshBuilder();
+  for (const b of world.blocks.values()) {
+    if (!isWet(b)) continue;
+    const light = world.light(b.x, b.y, b.z), over = isWet(world.get(b.x, b.y + 1, b.z)), [{ min, max }] = BLOCKS.water.boxes(b.type === "kelp" ? {} : b);
+    const tex = bubbles(world, b) ? "bubbles" : "water";
+    // Just inside its block, so that it never flickers against glass.
+    m.box({ min: [min[0] + 0.1, min[1], min[2] + 0.1], max: [max[0] - 0.1, over ? 16 : max[1], max[2] - 0.1], tex: Object.fromEntries(Object.keys(FACES).map(f => [f, tex])) }, [b.x, b.y, b.z],
+      name => tint(...light, FACES[name].shade),
+      name => { const n = world.get(...add([b.x, b.y, b.z], FACES[name].n)); return isWet(n) || name !== "up" && opaque(n); });
   }
   return m.geometry();
 }
@@ -178,6 +194,9 @@ export function buildTurtle(world, b, material, flatMaterial) {
     if (b[side] === "minecraft:crafting_table") {
       const [from, to] = x > 0 ? [[14, 3, 4], [15.5, 13, 13]] : [[0.5, 3, 4], [2, 13, 13]];
       group.add(mesh({ from, to, tex: { side: "craft_side", west: "craft_top", east: "craft_top" } }));
+    } else if (b[side] && !ITEMS[b[side]].sprite) {
+      const [from, to] = x > 0 ? [[14, 4, 4], [15.5, 12, 12]] : [[0.5, 4, 4], [2, 12, 12]];
+      group.add(mesh({ from, to, tex: { side: ITEMS[b[side]].cube[1] } }));
     } else if (b[side]) {
       const tool = new THREE.Mesh(spriteGeometry(ITEMS[b[side]].sprite), flatMaterial);
       tool.rotation.y = -Math.PI / 2;

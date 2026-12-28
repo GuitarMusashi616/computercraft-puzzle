@@ -3,6 +3,9 @@ import { Scene } from "./game/scene.js";
 import { setText } from "./game/font.js";
 import { tileCanvas } from "./game/textures.js";
 import { runTurtle, turtleState } from "./game/turtle.js";
+import { tick } from "./game/sim.js";
+import { contents } from "./game/inventory.js";
+import { attachments, callPeripheral, listeners, nameDevices } from "./game/devices.js";
 import { play, muted, setMuted } from "./game/sound.js";
 import { ComputerClient } from "./computer/client.js";
 import { ComputerGui } from "./computer/gui.js";
@@ -11,9 +14,19 @@ import level2 from "./levels/level2.js";
 import level3 from "./levels/level3.js";
 import level4 from "./levels/level4.js";
 import level5 from "./levels/level5.js";
+import level6 from "./levels/level6.js";
+import level7 from "./levels/level7.js";
+import level8 from "./levels/level8.js";
+import level9 from "./levels/level9.js";
+import level10 from "./levels/level10.js";
+import level11 from "./levels/level11.js";
+import level12 from "./levels/level12.js";
+import level13 from "./levels/level13.js";
+import level14 from "./levels/level14.js";
+import level15 from "./levels/level15.js";
 import sandbox from "./levels/sandbox.js";
 
-const LEVELS = [level1, level2, level3, level4, level5]; // Add new levels here.
+const LEVELS = [level1, level2, level3, level4, level5, level6, level7, level8, level9, level10, level11, level12, level13, level14, level15]; // Add new levels here.
 
 const $ = id => document.getElementById(id);
 const touch = matchMedia("(pointer: coarse)").matches;
@@ -59,11 +72,45 @@ function load(next) {
   $("hints").hidden = true;
   world = new World();
   level.build(world);
+  nameDevices(world);
+  for (const d of world.find("drive")) loadDisk(d);
   world.updateRedstone();
+  world.dirty = false;
   scene.load(level, world);
   for (const b of world.blocks.values()) if (b.running) computerAt(b).turnOn();
   setText($("title"), typeof level.id === "number" ? `Level ${level.id}: ${level.title}` : level.title, "#ffff55", "#3f3f15");
   setText($("goal"), level.goal);
+}
+
+// What is written to a disk stays there, like the files on a computer.
+const diskKey = d => `cc-puzzle:level-${level.id}:disk-${d.disk.id ?? 0}`;
+function loadDisk(d) {
+  try { d.disk.files = JSON.parse(localStorage.getItem(diskKey(d))) ?? d.disk.files; } catch { /* Start with a fresh one. */ }
+}
+function diskWritten(from, { drive, path, data }) {
+  const d = attachments(world, from).mounts.find(m => m.drive === drive)?.block;
+  if (!d) return;
+  if (data === undefined) delete d.disk.files[path]; else d.disk.files[path] = data;
+  try { localStorage.setItem(diskKey(d), JSON.stringify(d.disk.files)); } catch { /* It lasts until the page closes. */ }
+  for (const [b, c] of computers) if (b !== from) for (const m of attachments(world, b).mounts) if (m.block === d) c.diskChanged(m.drive, path, data);
+}
+
+/** What a computer's worker is told of its surroundings. */
+function attachedTo(b) {
+  const { peripherals, mounts } = attachments(world, b);
+  return { peripherals, mounts: mounts.map(({ block, ...m }) => m) };
+}
+
+/** Work one computer from another. */
+function control(b, action) {
+  const c = computerAt(b);
+  switch (action) {
+    case "isOn": return c.on;
+    case "getLabel": return c.saved.label;
+    case "shutdown": c.turnOff(); break;
+    case "turnOn": c.turnOn(); break;
+    case "reboot": if (c.on) c.reboot(); else c.turnOn();
+  }
 }
 
 function computerAt(b) {
@@ -77,7 +124,22 @@ function computerAt(b) {
         b.outputs = outputs;
         worldChanged();
       },
-      onState() { gui.draw(); },
+      onState() { b.on = c?.on; gui.draw(); },
+      id: b.id,
+      attached: () => attachedTo(b),
+      onPeripheral({ id, name, method, args }) {
+        if (computers.get(b) !== c) return;
+        const worker = c.worker, { moved, ...answer } = callPeripheral(world, b, name, method, args, control);
+        if (moved) { if (answer.result[0]) play("drop"); worldChanged(); }
+        // Like the mod, each call takes a tick.
+        setTimeout(() => { if (c.worker === worker) c.answerPeripheral(id, answer); }, 50);
+        checkGoal();
+      },
+      onTransmit({ side, channel, reply, message }) {
+        if (computers.get(b) !== c) return;
+        for (const l of listeners(world, b, side)) computers.get(l.block)?.modemMessage(l.side, channel, reply, message, l.distance);
+      },
+      onDisk: change => { if (computers.get(b) === c) diskWritten(b, change); },
       files: b.files,
       turtle: b.type === "turtle" ? () => turtleState(b) : undefined,
       onTurtle: command => { queue = queue.then(() => turtleCommand(b, c, command)); },
@@ -89,9 +151,15 @@ function computerAt(b) {
 
 /** Something in the world is different: let the redstone, the scene and the computers catch up. */
 function worldChanged(blocksToo) {
-  const moved = world.updateRedstone();
-  scene.update(blocksToo);
-  for (const [b, c] of computers) c.setInputs(b.inputs);
+  const pistons = world.find("piston").filter(p => p.extended).length, moved = world.updateRedstone();
+  if (world.find("piston").filter(p => p.extended).length !== pistons) play("piston");
+  scene.update(blocksToo || world.dirty);
+  world.dirty = false;
+  for (const [b, c] of computers) {
+    c.setInputs(b.inputs);
+    const attached = attachedTo(b), names = JSON.stringify([attached.peripherals, attached.mounts.map(m => [m.path, m.drive])]);
+    if (c.on && names !== c.attachedNames) { c.attachedNames = names; c.setAttached(attached); }
+  }
   if (moved.length) {
     play(moved[0].type === "wood_door" ? "wood" : "iron");
     const opened = moved.filter(d => d.open).length;
@@ -101,7 +169,35 @@ function worldChanged(blocksToo) {
   }
 }
 
-const SOUND_OF = { move: "move", turn: "move", dig: "dig", place: "wood", drop: "drop", lost: "drop", suck: "drop", equip: "equip", craft: "wood", refuel: "refuel" };
+function checkGoal() {
+  if (solved) return;
+  const here = world;
+  if (level.goalMet?.(world)) {
+    solved = true;
+    setTimeout(() => { if (solved && world === here) victory(); }, 1100);
+  } else if (!stuck && level.stuck?.(world)) {
+    stuck = true;
+    message(level.stuckText ?? "There isn't enough fuel left to win. Press Reset to try again.");
+  }
+}
+
+// The world's own clock. After a pause, such as a hidden tab, it catches up a little at a time.
+let ticked = performance.now();
+setInterval(() => {
+  const now = performance.now(), due = Math.min(100, Math.floor((now - ticked) / 50));
+  ticked = due === 100 ? now : ticked + due * 50;
+  if (!world) return;
+  let changed = false;
+  const hardened = () => world.find("obsidian").length + world.find("cobble").length, before = due && world.find("lava").length ? hardened() : 0;
+  for (let i = 0; i < due; i++) if (tick(world)) changed = true;
+  if (!changed) return;
+  if (before && hardened() > before) play("hiss");
+  worldChanged();
+  gui.draw();
+  checkGoal();
+}, 50);
+
+const SOUND_OF = { splash: "splash", portal: "portal",  move: "move", turn: "move", dig: "dig", place: "wood", drop: "drop", lost: "drop", suck: "drop", equip: "equip", craft: "wood", refuel: "refuel" };
 
 async function turtleCommand(b, c, { id, name, args }) {
   // The turtle may have been switched off, or the level left, since this was asked for.
@@ -109,7 +205,7 @@ async function turtleCommand(b, c, { id, name, args }) {
   const here = world, worker = c.worker, { result, ms, effect, landed } = runTurtle(world, b, name, args);
   if (effect) {
     if (effect === "dig") scene.syncTurtles(b);
-    worldChanged(effect === "dig" || effect === "place");
+    worldChanged(["dig", "place", "splash", "portal"].includes(effect) || world.dirty);
     play(SOUND_OF[effect]);
     if (effect === "lost") message("It fell into the void. Press Reset to try again.");
     if (landed && world.get(landed.x, landed.y, landed.z)?.type === "pressure_plate") setTimeout(() => play("plate"), 250);
@@ -118,14 +214,7 @@ async function turtleCommand(b, c, { id, name, args }) {
   if (ms) await new Promise(r => setTimeout(r, ms));
   if (c.worker !== worker || world !== here) return;
   c.answer(id, result);
-  if (solved) return;
-  if (level.goalMet?.(world)) {
-    solved = true;
-    setTimeout(() => { if (solved && world === here) victory(); }, 1100);
-  } else if (!stuck && level.stuck?.(world)) {
-    stuck = true;
-    message("There isn't enough fuel left to win. Press Reset to try again.");
-  }
+  checkGoal();
 }
 
 // The block's screen lights up while the computer is on, with a blinking cursor.
@@ -178,10 +267,23 @@ function use(b) {
       scene.refresh();
       play("wood");
       break;
-    case "glass_pane":
+    case "comparator":
+      message(b.power ? `Signal strength: ${b.power}` : "No signal");
+      break;
+    case "furnace": case "dispenser": case "dropper": case "hopper":
+      message(contents(b));
+      break;
+    case "wired_modem": case "cable": case "wireless_modem":
+      message("It joins computers up with other things.");
+      break;
+    case "drive":
+      message("There is a floppy disk inside.");
+      break;
+    case "glass": case "glass_pane":
       message("The glass is in the way.");
       break;
     case "chest":
+      if (b.slots) { message(contents(b)); break; }
       if (solved) return;
       solved = b.goal;
       play("chest");

@@ -117,6 +117,16 @@ function flower(t, petals) {
   t.rect(7, 9, 1, 7, "#3f7a2a").rect(8, 12, 2, 1, "#4c8f33").rect(5, 13, 2, 1, "#4c8f33").art(petals.rows, petals.key, 5, 4);
 }
 
+function furnaceFront(t, lit) {
+  PAINTERS.furnace_side(t);
+  t.rect(3, 2, 10, 3, "#2a2a2a").bevel(2, 7, 12, 8, "#5a5a5a", "#a0a0a0").rect(3, 8, 10, 6, "#161616");
+  if (lit) for (let x = 3; x < 13; x++) { const h = 2 + t.r() * 4 | 0; for (let y = 0; y < h; y++) t.set(x, 13 - y, y < h / 2 ? "#ffd84a" : "#f08a24"); }
+}
+function bucket(t, inside, shine) {
+  t.rect(3, 4, 10, 1, "#e6e6e6").rect(3, 5, 10, 2, inside).rect(4, 5, 4, 1, shine).rect(3, 7, 10, 1, "#c8c8c8");
+  for (let y = 8; y < 14; y++) { const x = 3 + (y - 7 >> 1); t.rect(x, y, 16 - x * 2, 1, "#b4b4b4").set(x, y, "#e6e6e6").set(15 - x, y, "#7a7a7a"); }
+}
+
 const PAINTERS = {
   dirt: t => t.noise(DIRT),
   grass_top: t => t.noise(GRASS),
@@ -189,6 +199,46 @@ const PAINTERS = {
   lock: t => t.bevel(5, 2, 6, 7, "#d8d8d8", "#9a9a9a").bevel(6, 3, 4, 6, "#9a9a9a", "#d8d8d8").clear(7, 4, 2, 4)
     .rect(3, 7, 10, 7, "#e0b030").bevel(3, 7, 10, 7, "#ffe27a", "#8a6414").rect(7, 9, 2, 3, "#3a2a10"),
   cloud: t => t.rect(0, 0, S, S, "#ffffff"),
+
+  // Whole blocks of glass are clear, with a frame only round the outside of each wall: see blocks.js.
+  clear_glass: t => t.set(4, 5, "#eefbfc").set(5, 4, "#eefbfc").set(11, 12, "#eefbfc").set(12, 11, "#eefbfc"),
+  water: t => { t.noise(["#3f76e4", "#3a6fdb", "#447cea"]); for (let i = 0; i < 9; i++) t.rect(t.r() * 12 | 0, t.r() * S | 0, 3 + t.r() * 4 | 0, 1, "#6b9bf2"); },
+  bubbles: t => { t.noise(["#3f76e4", "#447cea"]); for (let i = 0; i < 9; i++) { const x = t.r() * 13 | 0, y = t.r() * 13 | 0; t.bevel(x, y, 3, 3, "#e6f2ff", "#a9c9fb"); } },
+  lava: t => { t.noise(["#d4500f", "#dc6114", "#cf450c", "#e06f1a"]); for (let i = 0; i < 14; i++) t.rect(t.r() * 13 | 0, t.r() * S | 0, 2 + t.r() * 4 | 0, 1 + t.r() * 2 | 0, t.r() < 0.5 ? "#f7b03a" : "#f08a24"); },
+  kelp: t => { for (let y = 0; y < S; y++) { const x = 7 + Math.round(Math.sin(y / 2.5)); t.rect(x, y, 2, 1, "#4b7a2c"); if (y % 4 < 2) t.rect(x - 4 + y % 4, y, 4, 1, "#5f9636").rect(x + 2, (y + 2) % S, 4 - y % 4, 1, "#6aa33d"); } },
+  sand: t => t.noise(["#dbd3a0", "#d6cb95", "#e0d8aa", "#d1c58d"]),
+  soul_sand: t => { t.noise(["#51402f", "#4a3a2b", "#5a4836", "#443426"]); for (const [x, y] of [[2, 3], [9, 2], [5, 9], [11, 10]]) t.rect(x, y, 1, 2, "#2a1f16").rect(x + 2, y, 1, 2, "#2a1f16").rect(x, y + 3, 3, 1, "#2a1f16"); },
+  obsidian: t => { t.noise(["#0f0a18", "#140d20", "#1a1129", "#0c0813"]); for (let i = 0; i < 12; i++) t.rect(t.r() * 14 | 0, t.r() * S | 0, 1 + t.r() * 2 | 0, 1, t.r() < 0.5 ? "#3b2a5a" : "#2a1d42"); },
+  portal: t => { for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) t.set(x, y, ["#5a12b8", "#7a22d8", "#4a0c9c", "#a04cf0"][(Math.sin(x / 2.6 + Math.sin(y / 3) * 2) + 1) * 1.45 + t.r() | 0]); },
+  sponge: t => { t.noise(["#c8c14a", "#cfc850", "#c0b843"]); for (let i = 0; i < 16; i++) t.rect(t.r() * 14 | 0, t.r() * 14 | 0, 2, 2, "#96902f"); },
+  wet_sponge: t => { t.noise(["#a3a044", "#9b983d", "#aba84c"]); for (let i = 0; i < 16; i++) t.rect(t.r() * 14 | 0, t.r() * 14 | 0, 2, 2, "#5f7a4a"); },
+  furnace_side: t => { cobble(t); t.bevel(0, 0, S, S, "#9a9a9a", "#4f4f4f"); },
+  furnace_top: t => t.noise(["#767676", "#7e7e7e", "#6e6e6e"]).bevel(0, 0, S, S, "#9a9a9a", "#4f4f4f"),
+  furnace_front: t => furnaceFront(t, false), furnace_lit: t => furnaceFront(t, true),
+  dispenser_front: t => { PAINTERS.furnace_side(t); t.bevel(3, 3, 10, 10, "#5a5a5a", "#a0a0a0").rect(6, 5, 4, 1, "#161616").rect(5, 6, 6, 4, "#161616").rect(6, 10, 4, 1, "#161616"); },
+  dropper_front: t => { PAINTERS.furnace_side(t); t.bevel(3, 3, 10, 10, "#5a5a5a", "#a0a0a0").rect(5, 6, 6, 2, "#161616").rect(6, 8, 4, 2, "#161616"); },
+  hopper: t => t.noise(["#454548", "#4b4b4e", "#404043"]).bevel(0, 0, S, S, "#5d5d61", "#2e2e30"),
+  hopper_top: t => t.noise(["#454548", "#4b4b4e"]).rect(2, 2, 12, 12, "#1c1c1e").bevel(1, 1, 14, 14, "#5d5d61", "#2e2e30"),
+  wired_modem: t => { casing(t); t.bevel(4, 4, 8, 8, "#5a5a5a", "#dcdcdc").rect(5, 5, 6, 6, "#2b2b2b").rect(6, 7, 4, 2, "#c02a20"); },
+  cable: t => t.noise(["#3a3a3a", "#343434", "#404040"]).rect(0, 7, S, 2, "#8a2a22").rect(7, 0, 2, S, "#8a2a22"),
+  wireless_modem: t => { casing(t); t.bevel(3, 3, 10, 10, "#5a5a5a", "#dcdcdc").rect(4, 4, 8, 8, "#2b2b2b"); for (const r of [1, 3]) t.bevel(7 - r, 7 - r, r * 2 + 2, r * 2 + 2, "#7fcc19", "#4c8a0c"); },
+  drive_front: t => { casing(t); t.bevel(2, 5, 12, 6, "#5a5a5a", "#dcdcdc").rect(3, 6, 10, 4, "#111111").rect(4, 7, 8, 2, "#3a5fc0").rect(6, 7, 4, 1, "#dedede").set(13, 13, "#7fcc19"); },
+  piston_side: t => { cobble(t); t.noise(OAK, 0, 0, S, 4).rect(0, 3, S, 1, OAK_DARK); },
+  piston_face: t => { planks(t); t.bevel(0, 0, S, S, OAK_DARK, OAK_DARK); for (let i = 0; i < 40; i++) { const a = t.r() * 6.3, r = t.r() * 5; t.set(8 + Math.cos(a) * r | 0, 8 + Math.sin(a) * r | 0, i % 3 ? "#7fbf5a" : "#93d06c"); } },
+  piston_inner: t => { t.noise(["#767676", "#7e7e7e", "#6e6e6e"]).bevel(0, 0, S, S, "#9a9a9a", "#4f4f4f").rect(5, 5, 6, 6, "#4a4a4a"); },
+  redstone_block: t => { t.noise(["#b01a0a", "#a51708", "#bc1f0d"]).bevel(0, 0, S, S, "#e03a22", "#6e0d04"); t.bevel(4, 4, 8, 8, "#d62f18", "#7d1106"); },
+  comparator: t => { t.noise(["#a0a0a0", "#9b9b9b", "#a5a5a5"]).bevel(0, 0, S, S, "#b2b2b2", "#848484").rect(7, 3, 2, 9, "#8a1a10").rect(4, 11, 8, 2, "#8a1a10"); },
+  torch_tip_on: t => t.noise(["#ff3a20", "#ff5a3a"]), torch_tip_off: t => t.noise(["#4a1410", "#5e1c16"]),
+
+  raw_iron: t => t.art(["...ooo....", "..owwlo...", ".owllllo..", "owlldlloo.", "ollldlldlo", "oldllllldo", ".oddlldd o", "..ooooooo."], { o: "#6e5444", w: "#f0d8c4", l: "#d8b59a", d: "#a88468" }, 3, 4),
+  iron_ingot: t => t.art([".......ooo.", ".....oowwlo", "...oowwllmo", ".oowwllmmdo", "owwllmmddo.", "ollmmddoo..", "ommddoo....", "oddoo......", ".oo........"], { o: "#4a4a4a", w: "#ffffff", l: "#dcdcdc", m: "#bcbcbc", d: "#8e8e8e" }, 3, 4),
+  bucket: t => bucket(t, "#3a3a3a", "#2a2a2a"), water_bucket: t => bucket(t, "#3f76e4", "#6b9bf2"), lava_bucket: t => bucket(t, "#e06f1a", "#f7b03a"),
+  bone_meal: t => { for (let i = 0; i < 60; i++) { const a = t.r() * 6.3, r = t.r() * 5; t.set(8 + Math.cos(a) * r | 0, 10 + Math.sin(a) * r * 0.6 | 0, ["#ffffff", "#dcdcd0", "#c0c0b4"][i % 3]); } },
+  flint_and_steel: t => t.bevel(2, 3, 7, 8, "#d8d8d8", "#8e8e8e").bevel(4, 5, 5, 4, "#8e8e8e", "#d8d8d8").clear(5, 6, 4, 2).art(["..kk", ".kgk", "kggk", "kgk.", "kk.."], { k: "#1c1c1c", g: "#4a4a4a" }, 9, 8),
+  ender_pearl: t => t.art(["..dddd..", ".dgglld.", "dggllwld", "dgkkllld", "dgkkgggd", "dggggggd", ".dggggd.", "..dddd.."], { d: "#0c3b34", g: "#1c7a68", l: "#34ab92", w: "#c9f7ea", k: "#0f4c42" }, 4, 4),
+  boat: t => t.rect(1, 7, 14, 1, "#d0ac70").rect(1, 8, 14, 2, "#a5834c").rect(2, 10, 12, 2, "#94733f").rect(4, 12, 8, 1, "#6a5029").rect(3, 6, 10, 1, "#4c3a22"),
+  saddle: t => t.art(["..bbbbbb..", ".bllllllb.", "bllllllllb", "blbbbbbblb", "bb......bb", ".g......g.", ".g......g."], { b: "#6b3a16", l: "#b9672c", g: "#c8c8c8" }, 3, 4),
+  minecart: t => t.rect(2, 5, 12, 7, "#6a6a6a").bevel(2, 5, 12, 7, "#a8a8a8", "#4a4a4a").rect(4, 6, 8, 2, "#2e2e2e").rect(4, 12, 2, 2, "#3a3a3a").rect(10, 12, 2, 2, "#3a3a3a"),
 };
 
 export const NAMES = Object.keys(PAINTERS);

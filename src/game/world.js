@@ -1,12 +1,15 @@
 import { BLOCKS, DIRS, OPPOSITE, CLOCKWISE } from "./blocks.js";
+import { fullness } from "./inventory.js";
+import { isWet, movePiston } from "./sim.js";
 
 const key = (x, y, z) => `${x},${y},${z}`;
 const SIDES = ["top", "bottom", "left", "right", "front", "back"];
 const FLAT = ["north", "south", "west", "east"];
 const isComputer = b => b?.type === "computer" || b?.type === "turtle";
-const lightOf = b => b.type === "redstone_lamp" ? b.lit ? 15 : 0 : b.type === "redstone_torch" ? b.lit ? 7 : 0 : BLOCKS[b.type].light ?? 0;
+const lightOf = b => b.type === "redstone_lamp" ? b.lit ? 15 : 0 : b.type === "redstone_torch" ? b.lit ? 7 : 0 : b.type === "furnace" ? b.lit ? 13 : 0 : BLOCKS[b.type].light ?? 0;
 /** Solid blocks carry a signal through to the far side. */
-const conducts = b => !!BLOCKS[b.type].solid && !isComputer(b);
+const conducts = b => !!BLOCKS[b.type].solid && !isComputer(b) && b.type !== "redstone_block" && b.type !== "piston";
+const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.z - b.z);
 
 export class World {
   constructor() {
@@ -38,6 +41,14 @@ export class World {
   }
   /** Remove a block, along with anything that was resting on it. */
   break(b) {
+    if (b.type === "kelp") {
+      // The whole stalk goes, and leaves still water behind. Whoever broke it gets the first piece.
+      for (let y = b.y, k = b; k?.type === "kelp"; k = this.get(b.x, ++y, b.z)) {
+        this.set(b.x, y, b.z, "water", { level: 0 });
+        if (y > b.y) this.dropItem("minecraft:kelp", 1, b.x, y, b.z);
+      }
+      return;
+    }
     this.set(b.x, b.y, b.z);
     const above = this.get(b.x, b.y + 1, b.z);
     if (above && BLOCKS[above.type].flimsy) this.break(above);
@@ -54,8 +65,12 @@ export class World {
   }
   /** Let go of an item. It falls until it lands on something, or out of the world: then this returns undefined. */
   dropItem(name, count, x, y, z) {
-    const open = b => !b || BLOCKS[b.type].flimsy, dropped = y;
-    while (open(this.get(x, y - 1, z))) if (--y < this.bounds.min[1]) return;
+    const open = b => !b || BLOCKS[b.type].flimsy || isWet(b) || b.type === "lava", dropped = y;
+    const floats = b => isWet(b) && !b.falling;
+    while (!floats(this.get(x, y, z)) && open(this.get(x, y - 1, z))) if (--y < this.bounds.min[1]) return;
+    if (this.get(x, y, z)?.type === "lava") return;
+    const heap = this.items.find(i => i.name === name && i.x === x && i.y === y && i.z === z);
+    if (heap) { heap.count += count; return heap; }
     const item = { name, count, x, y, z, dropped };
     this.items.push(item);
     return item;
@@ -93,7 +108,7 @@ export class World {
     for (const dir of FLAT) {
       const n = this.beside(b, dir), solid = !!n && !!BLOCKS[n.type].solid;
       if (n?.type === "redstone_dust") links.push({ dir, dust: n });
-      else if (isComputer(n) || n?.type === "redstone_torch" || n?.type === "pressure_plate") links.push({ dir });
+      else if (isComputer(n) || n?.type === "redstone_torch" || n?.type === "pressure_plate" || n?.type === "redstone_block" || n?.type === "comparator" && (n.facing === dir || n.facing === OPPOSITE[dir])) links.push({ dir });
       else if (solid) {
         const up = this.beside(n, "up");
         if (up?.type === "redstone_dust" && !(roof && BLOCKS[roof.type].solid)) links.push({ dir, dust: up });
@@ -114,6 +129,8 @@ export class World {
       case "redstone_torch": return n.lit && (strong ? dir === "up" : dir !== OPPOSITE[n.facing ?? "up"]) ? 15 : 0;
       case "pressure_plate": return n.pressed && (!strong || dir === "down") ? 15 : 0;
       case "redstone_dust": return dust && (dir === "down" || n.arms?.includes(dir)) ? n.power ?? 0 : 0;
+      case "redstone_block": return strong ? 0 : 15;
+      case "comparator": return n.facing === dir ? n.power ?? 0 : 0;
       default: return 0;
     }
   }
@@ -142,6 +159,7 @@ export class World {
       b.arms = dirs.length === 0 ? [...FLAT] : dirs.length === 1 ? [dirs[0], OPPOSITE[dirs[0]]] : dirs;
     }
     for (const t of torches) t.lit ??= true;
+    for (const c of this.find("comparator")) { const n = this.beside(c, OPPOSITE[c.facing]); c.power = n?.slots ? fullness(n) : 0; }
     // Every torch in a chain can need a turn. The limit only matters for loops, which never settle.
     for (let turn = 0; turn <= torches.length + 1; turn++) {
       for (const b of dust) b.power = this.signalAt(b.x, b.y, b.z, false);
@@ -158,11 +176,39 @@ export class World {
     }
   }
 
+  /** Pistons are the one thing that can be out of date: they only look when something near enough to them changes. */
+  updatePistons() {
+    const pistons = this.find("piston");
+    if (!pistons.length) return false;
+    const now = new Map(), before = this.lastSeen ?? new Map(), changed = [];
+    for (const [k, b] of this.blocks) now.set(k, { b, x: b.x, y: b.y, z: b.z, far: b.type === "redstone_dust" || b.type === "redstone_torch" || isComputer(b), state: [b.type, b.power, b.lit, b.open, b.facing, b.extended, b.pressed, SIDES.map(s => b.outputs?.[s] || 0)].join() });
+    this.lastSeen = now;
+    for (const [k, s] of now) if (before.get(k)?.state !== s.state) changed.push(s);
+    for (const [k, s] of before) if (!now.has(k)) changed.push(s);
+    // Dust, torches and computers also tell the blocks two away.
+    const told = pistons.filter(p => changed.some(c => c.b !== p && distance(c, p) <= (c.far ? 2 : 1)));
+    let moved = false;
+    for (const p of told) {
+      // A piston is powered through any side but its face, or by whatever would power the space above it.
+      const powered = Object.keys(DIRS).some(d => d !== p.facing && this.signalFrom(p.x, p.y, p.z, d) > 0 || d !== "down" && this.signalFrom(p.x, p.y + 1, p.z, d) > 0);
+      if (powered !== !!p.extended && movePiston(this, p, powered)) moved = true;
+    }
+    return moved;
+  }
+
   /** Bring everything that runs on redstone up to date. Returns the doors and trapdoors that moved. */
   updateRedstone() {
     for (const p of this.find("pressure_plate")) p.pressed = this.items.some(i => i.x === p.x && i.y === p.y && i.z === p.z);
     this.settle();
+    for (let i = 0; i < 8 && this.updatePistons(); i++) this.settle();
     const moved = [];
+    for (const b of this.find("dispenser")) {
+      const powered = this.signalAt(b.x, b.y, b.z) > 0;
+      if (powered && !b.powered) b.fires = (this.time ?? 0) + 4;
+      b.powered = powered;
+    }
+    for (const b of this.find("cable")) b.joins = Object.keys(DIRS).filter(d => ["cable", "wired_modem"].includes(this.beside(b, d)?.type));
+    for (const b of this.find("glass")) b.joins = Object.keys(DIRS).filter(d => this.beside(b, d)?.type === "glass");
     for (const type of ["iron_door", "wood_door"]) for (const b of this.find(type)) {
       if (b.half !== "bottom") continue;
       const powered = this.signalAt(b.x, b.y, b.z) > 0 || this.signalAt(b.x, b.y + 1, b.z) > 0;

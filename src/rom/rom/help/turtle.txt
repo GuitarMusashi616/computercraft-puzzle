@@ -16,6 +16,7 @@ turtle.getItemDetail( [slot] )
 turtle.drop( [count] ) *
 turtle.suck( [count] ) *
 turtle.place() *
+place() also empties and fills buckets, and uses things like bone meal on what is in front.
 
 Fuel:
 turtle.getFuelLevel()

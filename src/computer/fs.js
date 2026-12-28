@@ -18,9 +18,15 @@ const within = (p, dir) => dir === "" || p === dir || p.startsWith(dir + "/");
 
 /** In-memory files: path -> {data} for files, {data: null} for directories. */
 export class FileSystem {
-  constructor(rom, saved, onChange) {
+  /** `onMount(drive, path, data)` hears of changes to disks, where `path` is within the disk. */
+  constructor(rom, saved, onChange, onMount) {
+    this.mounts = []; // Disks: { path, drive }
+    this.onMount = onMount;
     this.nodes = new Map([["", { data: null, created: 0, modified: 0 }]]);
-    this.onChange = onChange;
+    this.onChange = (p, data) => {
+      const m = this.mountOf(p);
+      if (!m) onChange(p, data); else if (p !== m.path) this.onMount?.(m.drive, p.slice(m.path.length + 1), data);
+    };
     const now = Date.now();
     const add = (path, data) => {
       for (let p = parent(path); p && !this.nodes.has(p); p = parent(p)) this.nodes.set(p, { data: null, created: now, modified: now });
@@ -28,6 +34,27 @@ export class FileSystem {
     };
     for (const [p, d] of Object.entries(rom)) if (inRom(p)) add(p, d);
     for (const [p, d] of Object.entries(saved)) if (!inRom(p)) add(p, d);
+    this.add = add;
+  }
+
+  mountOf(p) { return this.mounts.find(m => within(p, m.path)); }
+  /** Swap the disks for these: a list of { path, drive, files }. */
+  setMounts(mounts) {
+    for (const m of this.mounts) if (!mounts.some(n => n.path === m.path && n.drive === m.drive)) for (const k of [...this.nodes.keys()]) if (within(k, m.path)) this.nodes.delete(k);
+    const old = this.mounts;
+    this.mounts = mounts.map(({ path, drive }) => old.find(m => m.path === path && m.drive === drive) ?? { path, drive });
+    for (const { path, drive, files } of mounts) {
+      if (old.some(m => m.path === path && m.drive === drive)) continue;
+      for (const k of [...this.nodes.keys()]) if (within(k, path)) this.nodes.delete(k);
+      this.add(path, null);
+      for (const [p, d] of Object.entries(files)) this.add(`${path}/${p}`, d);
+    }
+  }
+  /** Another computer changed a file on a disk that this one can see too. */
+  diskChanged(drive, path, data) {
+    const m = this.mounts.find(m => m.drive === drive);
+    if (!m) return;
+    if (data === undefined) this.nodes.delete(`${m.path}/${path}`); else this.add(`${m.path}/${path}`, data);
   }
 
   path(a, i) {
@@ -80,6 +107,7 @@ export class FileSystem {
 
     // Writes collect in memory, and reach the disk on flush() or close().
     let data = this.nodes.get(p).data, chunks = [], pos = 0, closed = false;
+    const mount = this.mountOf(p), gone = () => closed || mount && !this.mounts.includes(mount); // Files close when their disk is taken away.
     if (kind === "a") pos = data.length;
     const merge = () => {
       if (!chunks.length) return;
@@ -87,7 +115,7 @@ export class FileSystem {
       data = data.slice(0, pos).padEnd(pos, "\0") + s + data.slice(pos + s.length);
       pos += s.length;
     };
-    const check = () => { if (closed) throw new LuaError("attempt to use a closed file"); merge(); };
+    const check = () => { if (gone()) throw new LuaError("attempt to use a closed file"); merge(); };
     const save = () => {
       merge();
       if (this.used() - (this.nodes.get(p)?.data?.length ?? 0) + data.length > CAPACITY) throw new LuaError("Out of space");
@@ -125,7 +153,7 @@ export class FileSystem {
       };
     }
     if (writable) {
-      const write = s => { if (closed) throw new LuaError("attempt to use a closed file"); if (kind === "a") { merge(); pos = data.length; } chunks.push(s); };
+      const write = s => { if (gone()) throw new LuaError("attempt to use a closed file"); if (kind === "a") { merge(); pos = data.length; } chunks.push(s); };
       h.write = a => { write(typeof a[0] === "number" && binary ? String.fromCharCode(a[0] & 255) : str(a, 0)); };
       h.writeLine = a => { write(str(a, 0) + "\n"); };
       h.flush = () => { check(); save(); };
@@ -141,8 +169,8 @@ export class FileSystem {
       exists: a => { const p = sanitise(str(a, 0)); return [this.nodes.has(p)]; },
       isDir: a => [this.isDir(sanitise(str(a, 0)))],
       isReadOnly: a => [inRom(this.path(a, 0))],
-      isDriveRoot: a => { const p = this.path(a, 0); return [p === "" || p === "rom"]; },
-      getDrive: a => { const p = this.path(a, 0); return this.nodes.has(p) ? [inRom(p) ? "rom" : "hdd"] : []; },
+      isDriveRoot: a => { const p = this.path(a, 0); return [p === "" || p === "rom" || this.mounts.some(m => m.path === p)]; },
+      getDrive: a => { const p = this.path(a, 0); return this.nodes.has(p) ? [inRom(p) ? "rom" : this.mountOf(p)?.drive ?? "hdd"] : []; },
       getName: a => { const p = sanitise(str(a, 0)); return [p === "" ? "root" : p.split("/").pop()]; },
       getDir: a => { const p = sanitise(str(a, 0)); return [p === "" ? ".." : parent(p)]; },
       combine: a => { const parts = a.map((_, i) => str(a, i)); str(a, 0); return [sanitise(parts.join("/"))]; },
@@ -154,7 +182,7 @@ export class FileSystem {
         return [{ size: n.data?.length ?? 0, isDir: n.data === null, isReadOnly: inRom(p), created: n.created, modified: n.modified, modification: n.modified }];
       },
       makeDir: a => { this.mkdirs(this.path(a, 0)); },
-      delete: a => { const p = this.path(a, 0); if (p === "") throw new LuaError("/: Access denied"); this.remove(writable(p)); },
+      delete: a => { const p = this.path(a, 0); if (p === "") throw new LuaError("/: Access denied"); if (this.mounts.some(m => m.path === p)) throw new LuaError(`/${p}: Access denied`); this.remove(writable(p)); },
       copy: a => { this.copy(this.path(a, 0), this.path(a, 1)); },
       move: a => { const from = writable(this.path(a, 0)); this.copy(from, this.path(a, 1)); this.remove(from); },
       open: a => this.open(this.path(a, 0), str(a, 1)),

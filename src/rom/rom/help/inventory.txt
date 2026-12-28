@@ -1,0 +1,12 @@
+Chests, furnaces and other blocks with slots have these functions, once wrapped with peripheral.wrap( name ):
+size()
+list()
+getItemDetail( slot )
+pushItems( toName, fromSlot, [limit], [toSlot] )
+pullItems( fromName, fromSlot, [limit], [toSlot] )
+
+Items travel along the cable between two blocks on the same network. pushItems and pullItems return how many items moved.
+list() leaves out empty slots, so go through it with pairs:
+for slot, item in pairs(chest.list()) do
+  print(slot, item.name, item.count)
+end

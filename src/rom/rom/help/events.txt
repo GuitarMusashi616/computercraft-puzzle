@@ -3,3 +3,7 @@ Programs wait for things to happen with os.pullEvent( [filter] ), which returns 
 char, character    key, code, held    key_up, code
 paste, text        timer, id          alarm, id
 redstone           terminate
+peripheral, name    peripheral_detach, name
+disk, name          disk_eject, name
+modem_message, side, channel, reply, message, distance
+rednet_message, sender, message, protocol

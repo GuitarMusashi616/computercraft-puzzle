@@ -55,9 +55,7 @@ function turtle.getItemCount(slot)
 end
 function turtle.getItemSpace(slot)
     slot = slot and check_slot(1, slot) or native.getSelectedSlot()
-    local item = native.getItem(slot)
-    if not item then return 64 end
-    return (item.name == "minecraft:diamond_pickaxe" and 1 or 64) - item.count
+    return native.getSpace(slot)
 end
 function turtle.getItemDetail(slot) return native.getItem(slot and check_slot(1, slot) or native.getSelectedSlot()) end
 function turtle.compareTo(slot)

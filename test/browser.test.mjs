@@ -193,7 +193,7 @@ test("levels unlock one at a time, unless creative mode is on", async () => {
   await finish([1, 4]);
   assert.deepEqual(await list(), ["done", "open", "locked"], "levels finished out of order wait their turn");
   await p.check("#creative");
-  assert.deepEqual(await list(), ["done", "open", "open", "done", "open"]);
+  assert.deepEqual(await list(), ["done", "open", "open", "done", ...Array(11).fill("open")]);
   await p.reload(); await p.waitForFunction(() => window.game?.world);
   assert.equal(await p.isChecked("#creative"), true);
   await p.click("#level-list li:nth-child(5) button");
@@ -201,14 +201,14 @@ test("levels unlock one at a time, unless creative mode is on", async () => {
   await p.uncheck("#creative");
   assert.deepEqual(await list(), ["done", "open", "locked"]);
   assert.match(await p.textContent("#title"), /Level 2/, "a locked level is left");
-  await finish([1, 2, 3, 4, 5]);
-  assert.deepEqual(await list(), Array(5).fill("done"));
+  await finish(Array.from({ length: 15 }, (_, i) => i + 1));
+  assert.deepEqual(await list(), Array(15).fill("done"));
   assert.deepEqual(p.errors, []);
 });
 
 test("the menu shows every level, opens them, and remembers which are done", async () => {
   const p = await open({}, "", true);
-  await p.waitForFunction(() => document.querySelectorAll("#level-list canvas:not(.px)").length === 5);
+  await p.waitForFunction(() => document.querySelectorAll("#level-list canvas:not(.px)").length === 15);
   await p.waitForTimeout(200);
   await p.snap("20-menu");
   assert.equal(await p.locator("#level-list .done").count(), 0);
@@ -306,7 +306,91 @@ test("level 5: craft planks, burn the table too, and reach the diamond", async (
   await p.run("lua"); await p.run("turtle.digUp()");
   await p.solved();
   await p.snap("27-level5-won");
-  assert.equal(await p.isDisabled("#next"), true);
+  await p.click("#next");
+  assert.match(await p.textContent("#title"), /Level 6/);
+  assert.deepEqual(p.errors, []);
+});
+
+const lua = async (p, ...lines) => { await p.run("lua"); for (const l of lines) await p.run(l); };
+
+test("level 6: a program works the machines inside the glass, and names survive a reset", async () => {
+  const p = await open({}, "?level=6");
+  assert.equal(await p.spot("chest"), null, "the glass is in the way");
+  await p.clickBlock("computer");
+  await p.waitText(/> *$/m);
+  await p.run("peripherals");
+  await p.waitText(/minecraft:furnace_0 \(minecraft:furnace, inventory\)/);
+  await lua(p, 'c = peripheral.wrap("minecraft:chest_0")', 'c.pushItems("minecraft:furnace_0", 2)', 'c.pushItems("minecraft:furnace_0", 5, 2, 2)');
+  await p.waitForFunction(() => game.world.find("furnace")[0].lit);
+  await p.snap("31-level6-lit");
+  await p.waitForFunction(() => game.world.find("furnace")[0].slots[2]?.count === 3, null, { timeout: 60000 });
+  await p.run('peripheral.call("minecraft:furnace_0", "pushItems", "minecraft:chest_1", 3)');
+  await p.solved();
+  await p.click("#replay");
+  assert.equal(await p.evaluate(() => game.world.find("chest")[0].slots[1].count), 3);
+  assert.deepEqual(p.errors, []);
+});
+
+test("level 8: two computers talk by radio", async () => {
+  const p = await open({}, "?level=8");
+  assert.equal(await p.spot("turtle"), null);
+  await p.waitForTimeout(3500);
+  await p.evaluate(() => game.use(game.world.find("computer")[0]));
+  await p.waitForFunction(() => game.gui.client.screen?.lines.some(l => /^> *$/.test(l.t)));
+  await p.keyboard.type("lua\n");
+  await p.waitForTimeout(400);
+  await p.keyboard.type('rednet.open("top") id = rednet.lookup("crane", "dock")\n');
+  await p.waitForTimeout(1000);
+  await p.keyboard.type('for i = 1, 3 do rednet.send(id, "forward", "crane") rednet.receive("crane") end\n');
+  await p.waitForFunction(() => { const t = game.world.find("turtle")[0]; return t.z === -4 && t.fuel === 197; });
+  assert.deepEqual(p.errors, []);
+});
+
+test("level 9: what is written on the disk runs on the turtle, and is still there after a reset", async () => {
+  const p = await open({}, "?level=9");
+  await p.clickBlock("computer");
+  await p.waitText(/> *$/m);
+  await lua(p, 'f = fs.open("disk/startup.lua", "w") f.write("turtle.forward() turtle.back()") f.close()', 'peripheral.call("turtle_0", "turnOn")');
+  await p.waitForFunction(() => game.world.find("turtle")[0].fuel === 398);
+  await p.keyboard.press("Escape");
+  await p.click("#reset");
+  await p.clickBlock("computer");
+  await p.waitForTimeout(800);
+  await p.run("type disk/startup.lua");
+  assert.equal(await p.evaluate(() => game.world.find("drive")[0].disk.files["startup.lua"]), "turtle.forward() turtle.back()");
+  assert.deepEqual(p.errors, []);
+});
+
+test("levels 11 to 13: water, lava and pistons on the page", async () => {
+  const p = await open({}, "?level=11");
+  await p.clickBlock("turtle");
+  await p.waitText(/> *$/m);
+  await lua(p, "turtle.select(2) turtle.place() turtle.select(3)", "for i = 1, 6 do turtle.place() end");
+  await p.snap("32-level11-kelp");
+  await lua(p, "turtle.dig() turtle.select(1) turtle.drop()");
+  await p.waitForTimeout(700);
+  await p.snap("33-level11-bubbles");
+  await p.solved();
+
+  await p.goto(page_url + "?level=12"); await p.waitForTimeout(500);
+  await p.clickBlock("computer");
+  await p.waitText(/> *$/m);
+  await lua(p, 'c = peripheral.wrap("minecraft:chest_0")', 'c.pushItems("minecraft:furnace_0", 4, 1, 1) c.pushItems("minecraft:furnace_0", 9, 1, 2)', "sleep(11)", 'peripheral.call("minecraft:furnace_0", "pushItems", "minecraft:dispenser_0", 2)', 'rs.setOutput("right", true)');
+  await p.waitForFunction(() => game.world.get(3, 2, -1).type === "obsidian");
+  await p.keyboard.press("Escape");
+  await p.snap("34-level12-done");
+  await p.solved();
+
+  await p.goto(page_url + "?level=13"); await p.waitForTimeout(500);
+  await p.clickBlock("computer");
+  await p.waitText(/> *$/m);
+  await lua(p, 'rs.setOutput("top", true) sleep(0.5) rs.setOutput("left", true) sleep(0.5) rs.setOutput("top", false)');
+  await p.waitForFunction(() => game.world.find("iron_door").every(d => d.open));
+  await p.keyboard.press("Escape");
+  await p.waitForTimeout(300);
+  await p.snap("35-level13-open");
+  await findChest(p);
+  await p.solved();
   assert.deepEqual(p.errors, []);
 });
 
@@ -385,7 +469,7 @@ test("solve the level on a phone, with a program", async () => {
 
 test("the menu and the turtle fit on a phone", async () => {
   const p = await open(phone, "", true);
-  await p.waitForFunction(() => document.querySelectorAll("#level-list canvas:not(.px)").length === 5);
+  await p.waitForFunction(() => document.querySelectorAll("#level-list canvas:not(.px)").length === 15);
   await p.snap("28-phone-menu");
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await p.tap("#level-list li:nth-child(4) button");
